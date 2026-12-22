@@ -97,7 +97,7 @@ const CANONICAL_BUILD_OUTPUTS = new Set([
 // first character of the path. That turned an allowlisted build output into an
 // unrecognised one and failed an otherwise clean build. Match the status field
 // rather than counting characters.
-const STATUS_LINE = /^\s{0,2}[MADRCU?!]{1,2}\s+(.+)$/;
+const STATUS_LINE = /^\s{0,2}[MTADRCU?!]{1,2}\s+(.+)$/;
 
 export function dirtyPathsFromStatus(status) {
   if (!status) return [];
@@ -173,7 +173,9 @@ export function writeCoreBuildInfo({ buildDir, outputPath = process.env.DOLPHIN_
     repository: {
       commit: git(["rev-parse", "HEAD"]),
       status: repositoryStatus,
-      cleanTree: dirty.length === 0,
+      // Without git (for example in the corresponding-source archive) nothing
+      // proves the tree is clean, so do not claim it.
+      cleanTree: repositoryStatus !== null && dirty.length === 0,
       dirtyBuildOverride: dirty.length > 0 && allowDirty ? dirty : undefined
     },
     source: {
