@@ -5,10 +5,11 @@ import { startMainThreadProfiler } from "./main-profiler.js";
 import { createCausalTelemetry, deepMerge } from "./causal-telemetry.js";
 import {
   CONTROL_LABELS,
+  combineInputs,
+  createGamepadInput,
   formatControlLabel,
   gamepadInputsEqual,
-  inputStateFromPressed,
-  mergePressedSets,
+  isPageKey,
   readGamepadInput,
   resolveKeyboardButton,
   selectPreferredGamepad,
@@ -129,10 +130,9 @@ const OSD_PREF_KEY = "wasm-dolphin.osd-visible";
 
 const keyboardPressed = new Set();
 let touchPressed = new Set();
-let gamepadPressed = new Set();
-let gamepadInputState = null;
 let lastGamepadInput = null;
-let combinedPressed = new Set();
+let mountQueue = Promise.resolve();
+let shownHelperStats = null;
 let lastFrameInfo = null;
 let lastCausalTelemetry = null;
 let lastCausalTelemetryCapturedAt = -1;
@@ -935,33 +935,46 @@ function renderRootEntries(entries) {
 }
 
 function wireKeyboard() {
+  let tabNavigation = false;
+  document.addEventListener("pointerdown", () => { tabNavigation = false; }, true);
   document.addEventListener("keydown", (event) => {
+    if (event.code === "Tab") tabNavigation = true;
+    const button = resolveKeyboardButton(event.code);
+    if (!button || isPageKey(event, tabNavigation)) {
+      return;
+    }
+
+    // Repeats too, or a held arrow key scrolls the page.
+    event.preventDefault();
     if (event.repeat) {
       return;
     }
-
-    const button = resolveKeyboardButton(event.code);
-    if (!button) {
-      return;
-    }
-
-    event.preventDefault();
-    const nextKeyboard = updatePressedSet(keyboardPressed, button, true);
-    keyboardPressed.clear();
-    for (const pressed of nextKeyboard) keyboardPressed.add(pressed);
+    keyboardPressed.add(button);
     syncInput("Keyboard");
   });
 
   document.addEventListener("keyup", (event) => {
-    const button = resolveKeyboardButton(event.code);
-    if (!button) {
-      return;
+    if (keyboardPressed.delete(resolveKeyboardButton(event.code))) {
+      event.preventDefault();
+      syncInput("Keyboard");
     }
-
-    event.preventDefault();
-    keyboardPressed.delete(button);
-    syncInput("Keyboard");
   });
+
+  // The page gets no keyup or pointerup for input released while it is in the
+  // background, which would leave the button held in the game.
+  window.addEventListener("blur", releaseHeldInput);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) releaseHeldInput();
+  });
+}
+
+function releaseHeldInput() {
+  if (keyboardPressed.size === 0 && touchPressed.size === 0) {
+    return;
+  }
+  keyboardPressed.clear();
+  touchPressed.clear();
+  syncInput(elements.inputSource.textContent);
 }
 
 function wireTouchControls() {
@@ -975,6 +988,9 @@ function wireTouchControls() {
     };
     const release = (event) => {
       event.preventDefault();
+      if (!touchPressed.has(control)) {
+        return;
+      }
       touchPressed = updatePressedSet(touchPressed, control, false);
       syncInput("Touch");
     };
@@ -1030,6 +1046,10 @@ function wireGamepadPolling() {
   // model so we must poll, but rAF caps the cadence at the display refresh
   // rate (~16.7ms), which adds a worst-case full-frame of latency to every
   // gamepad input. setInterval at 2ms cuts that floor to ~2ms.
+  //
+  // Each poll fills the spare buffer, which becomes the current one only when the
+  // input changed, so an idle pad allocates nothing here.
+  let spareGamepadInput = createGamepadInput();
   const poll = () => {
     const pads = navigator.getGamepads?.() ?? [];
     // §28ck device selection. `pads.find(Boolean)` (the old code) picked
@@ -1077,16 +1097,17 @@ function wireGamepadPolling() {
       }
     }
 
-    const nextGamepadInput = firstPad ? readGamepadInput(firstPad) : null;
+    const nextGamepadInput = firstPad ? readGamepadInput(firstPad, spareGamepadInput) : null;
     if (!legacyGamepadPoll && gamepadInputsEqual(lastGamepadInput, nextGamepadInput)) {
       return;
     }
 
+    if (nextGamepadInput) {
+      spareGamepadInput = lastGamepadInput ?? createGamepadInput();
+    }
     lastGamepadInput = nextGamepadInput;
-    gamepadPressed = nextGamepadInput?.pressed ?? new Set();
-    gamepadInputState = nextGamepadInput?.state ?? null;
 
-    if (gamepadPressed.size > 0) {
+    if (nextGamepadInput?.pressed.size > 0) {
       syncInput("Gamepad");
     } else {
       syncInput(elements.inputSource.textContent === "Gamepad" ? "Keyboard" : elements.inputSource.textContent);
@@ -1097,12 +1118,12 @@ function wireGamepadPolling() {
 }
 
 function syncInput(source) {
-  combinedPressed = mergePressedSets(keyboardPressed, touchPressed, gamepadPressed);
-  host.setInputState(inputStateFromPressed(combinedPressed, gamepadInputState));
+  const { pressed, state } = combineInputs(keyboardPressed, touchPressed, lastGamepadInput);
+  host.setInputState(state, pressed);
   elements.inputSource.textContent = source;
 
   for (const chip of elements.controlGrid.children) {
-    chip.classList.toggle("active", combinedPressed.has(chip.dataset.control));
+    chip.classList.toggle("active", pressed.has(chip.dataset.control));
   }
 }
 

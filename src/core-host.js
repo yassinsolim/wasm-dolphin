@@ -636,8 +636,10 @@ export class EmulatorHost {
     this.adapter.setInputMask(this.buttonMask);
   }
 
-  setInputState(inputState) {
-    this.buttonMask = inputState?.mask >>> 0;
+  // `pressed` holds the button names to show; it can name gamepad stick
+  // directions that `inputState` carries only as analog values.
+  setInputState(inputState, pressed = null) {
+    this.buttonMask = pressed ? buttonMaskFromPressed(pressed) : inputState?.mask >>> 0;
     this.adapter.setInputState?.(inputState);
   }
 
