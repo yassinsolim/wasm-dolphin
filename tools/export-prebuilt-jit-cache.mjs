@@ -22,7 +22,7 @@
 // the tool exits 2 with a helpful message — caller must run the validator
 // step first.
 
-import { writeFile, mkdir } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -35,6 +35,7 @@ import {
 import {
   candidatePrebuiltLocation,
   writeCandidatePrebuiltCache,
+  writeFileAtomic,
 } from "./prebuilt-jit-cache-provenance.mjs";
 
 // Match the validator's playwright resolution: prefer the validator-local
@@ -121,38 +122,44 @@ const dump = await page.evaluate(async (cap) => {
     });
   }
   function readAllModules(db, cap) {
-    return new Promise((resolve) => {
+    // Reject on any failure: a partial list would be exported as a complete
+    // cache. An exception in onsuccess aborts the transaction, hence onabort.
+    return new Promise((resolve, reject) => {
       const out = [];
-      try {
-        const tx = db.transaction("modules", "readonly");
-        const cur = tx.objectStore("modules").openCursor();
-        cur.onsuccess = (event) => {
-          const cursor = event.target.result;
-          if (!cursor || out.length >= cap) {
-            resolve(out);
-            return;
-          }
-          const value = cursor.value;
-          if (value instanceof Uint8Array || value instanceof ArrayBuffer) {
-            const bytes = value instanceof ArrayBuffer
-              ? new Uint8Array(value)
-              : value;
-            // Transfer-safe: clone to a plain ArrayBuffer the page.evaluate
-            // bridge can structured-clone back to Node.
-            out.push({
-              hash: String(cursor.key),
-              bytes: Array.from(bytes)
-            });
-          }
-          cursor.continue();
-        };
-        cur.onerror = () => resolve(out);
-      } catch { resolve(out); }
+      const tx = db.transaction("modules", "readonly");
+      tx.onabort = () => reject(
+        new Error(`JIT cache read aborted after ${out.length} modules: ${tx.error?.message || "unknown error"}`)
+      );
+      const cur = tx.objectStore("modules").openCursor();
+      cur.onsuccess = (event) => {
+        const cursor = event.target.result;
+        if (!cursor || out.length >= cap) {
+          resolve(out);
+          return;
+        }
+        const value = cursor.value;
+        if (value instanceof Uint8Array || value instanceof ArrayBuffer) {
+          const bytes = value instanceof ArrayBuffer
+            ? new Uint8Array(value)
+            : value;
+          // Transfer-safe: clone to a plain ArrayBuffer the page.evaluate
+          // bridge can structured-clone back to Node.
+          out.push({
+            hash: String(cursor.key),
+            bytes: Array.from(bytes)
+          });
+        }
+        cursor.continue();
+      };
+      cur.onerror = () => reject(
+        new Error(`JIT cache read failed after ${out.length} modules: ${cur.error?.message || "unknown error"}`)
+      );
     });
   }
   const db = await openDb();
   if (!db) return { fingerprint: null, entryKeySchema: null, entries: [] };
   const fingerprint = await readMeta(db, "buildFingerprint");
+  if (!fingerprint) return { fingerprint: null, entryKeySchema: null, entries: [] };
   const entryKeySchema = await readMeta(db, "entryKeySchema");
   const entries = await readAllModules(db, cap);
   return { fingerprint, entryKeySchema, entries };
@@ -196,7 +203,7 @@ await mkdir(path.dirname(outPath), { recursive: true });
 if (candidatePrebuiltLocation(process.cwd(), outPath)) {
   await writeCandidatePrebuiltCache({ root: process.cwd(), outPath, blob });
 } else {
-  await writeFile(outPath, blob);
+  await writeFileAtomic(outPath, blob);
 }
 
 console.log(

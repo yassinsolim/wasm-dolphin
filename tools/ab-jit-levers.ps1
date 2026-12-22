@@ -42,6 +42,10 @@ foreach ($c in $conds) {
     Kill-DebugChrome
     $tag = "ab_$($c.name)_$t"
     $outDir = Join-Path $root ".omx\menu-progress\$tag"
+    # A trial that is killed or fails writes no samples.json, and the previous
+    # run's file would then be reported as this trial's result.
+    $stale = Join-Path $outDir "samples.json"
+    if (Test-Path $stale) { Remove-Item $stale -Force -ErrorAction Stop }
     # full env (replicates _run-c1base defaults minus the lever deletes)
     $env:ROM = $rom
     $env:SAVE_STATE_URL = "/__battle.sav"; $env:SAVE_STATE_AT = "35"
