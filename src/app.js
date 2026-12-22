@@ -158,6 +158,7 @@ const host = new EmulatorHost({
 });
 audio.setSource((frames) => host.mixAudio(frames));
 audio.setTransportBridge((config) => host.configureAudioWorklet(config));
+audio.setMuteListener((muted) => host.setAudioMuted(muted));
 // §28cx: expose the host so the main-thread profiler can read the existing
 // >20ms stall counters (rAF loop vs worker→main message handler). LoAF's
 // 50ms floor is blind to the 33-50ms band that actually starves the audio
@@ -299,10 +300,7 @@ function updateRuntimeControls(info) {
                     info.running ? "Pause" : "Run",
                     info.running ? "Pause emulation" : "Resume emulation");
   elements.statusPill.classList.toggle("paused", !info.running);
-  audio.update(info.buttonMask, info.running);
-  setTransportGlyph(elements.muteButton,
-                    /unmut/i.test(audio.label()) ? GLYPH.sound : GLYPH.muted,
-                    audio.label(), "Mute or unmute audio");
+  syncMuteButton();
 }
 
 function updateDebugMetrics(info) {
@@ -430,12 +428,8 @@ function wireTransport() {
   });
 
   elements.muteButton.addEventListener("click", async () => {
-    const muted = !audio.muted;
-    host.setAudioMuted(muted);
-    await audio.setMuted(muted);
-    setTransportGlyph(elements.muteButton,
-                      /unmut/i.test(audio.label()) ? GLYPH.sound : GLYPH.muted,
-                      audio.label(), "Mute or unmute audio");
+    await audio.setMuted(!audio.muted);
+    syncMuteButton();
   });
 
   elements.fullscreenButton.addEventListener("click", async () => {
@@ -604,11 +598,18 @@ const GLYPH = {
 
 function setTransportGlyph(button, glyph, label, tip) {
   if (!button) return;
-  const span = button.querySelector(".glyph");
-  if (span) span.textContent = glyph;
-  else button.textContent = glyph;
+  const target = button.querySelector(".glyph") ?? button;
+  // Called every frame; rewriting the same text would still replace the node.
+  if (target.textContent === glyph && button.getAttribute("aria-label") === label) return;
+  target.textContent = glyph;
   button.setAttribute("aria-label", label);
   if (tip) button.setAttribute("data-tip", tip);
+}
+
+function syncMuteButton() {
+  setTransportGlyph(elements.muteButton,
+                    audio.audible ? GLYPH.sound : GLYPH.muted,
+                    audio.label(), "Mute or unmute audio");
 }
 
 // Hide the entire side panel, not just the settings block. The game identity
@@ -649,9 +650,7 @@ function wireVolumeDial() {
   dial.addEventListener("input", () => {
     audio.setVolume(Number(dial.value) / 100);
     apply();
-    setTransportGlyph(elements.muteButton,
-                      /unmut/i.test(audio.label()) ? GLYPH.sound : GLYPH.muted,
-                      audio.label(), "Mute or unmute audio");
+    syncMuteButton();
   });
   apply();
 }
@@ -723,6 +722,9 @@ function wireScreenFit() {
 function wireFileMounting() {
   elements.romInput.addEventListener("change", async (event) => {
     const [file] = event.target.files;
+    // An unchanged value fires no change event, so the same disc could not be
+    // picked again after a failed mount.
+    event.target.value = "";
     if (file) {
       await mountFile(file);
     }
@@ -750,6 +752,16 @@ function wireFileMounting() {
       await mountFile(file);
     }
   });
+
+  // Dropping a disc next to the screen would make the browser leave the page and
+  // open the file, ending the running game.
+  for (const eventName of ["dragover", "drop"]) {
+    window.addEventListener(eventName, (event) => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "none";
+    });
+  }
 }
 
 function updateScreenHud(info) {
@@ -761,11 +773,31 @@ function updateScreenHud(info) {
   elements.hudJit.textContent = parseJitState(info);
   elements.hudResolution.textContent = parsePresentationResolution(info);
 
-  // Diagnostic fields parsed out of the worker's helper-stats string.
-  const helper = String(info.ppcWasmHelperStats || "");
   elements.hudCoreFps.textContent = `${Math.max(0, Number(info.coreFps) || 0)}`;
   elements.hudFrame.textContent = `${info.frame ?? 0}`;
 
+  const p95 = Number(info.presentationP95IntervalMs) || 0;
+  const maxGap = Number(info.presentationMaxIntervalMs) || 0;
+  elements.hudGap.textContent = `${Math.round(p95)}/${Math.round(maxGap)}`;
+
+  const glerr = Number(info.oglGlError) || 0;
+  elements.hudGlError.textContent = `0x${glerr.toString(16)}`;
+
+  if (elements.statusPill && elements.hudStatus) {
+    const txt = elements.statusPill.textContent || "";
+    elements.hudStatus.textContent = txt.length > 80 ? txt.slice(0, 77) + "..." : txt;
+  }
+
+  // The worker refreshes this string a few times a second, not every frame.
+  const helper = String(info.ppcWasmHelperStats || "");
+  if (helper !== shownHelperStats) {
+    shownHelperStats = helper;
+    updateHelperStatsHud(helper);
+  }
+}
+
+// Diagnostic fields parsed out of the worker's helper-stats string.
+function updateHelperStatsHud(helper) {
   const oglSwap = /\bogl_swap:(\d+)/.exec(helper)?.[1] ?? "0";
   elements.hudGlSwap.textContent = oglSwap;
 
@@ -778,13 +810,6 @@ function updateScreenHud(info) {
 
   const wd = /\bwd:(\d+)\/(\d+)/.exec(helper);
   elements.hudWatchdog.textContent = wd ? `${wd[1]}/${wd[2]}` : "0/0";
-
-  const p95 = Number(info.presentationP95IntervalMs) || 0;
-  const maxGap = Number(info.presentationMaxIntervalMs) || 0;
-  elements.hudGap.textContent = `${Math.round(p95)}/${Math.round(maxGap)}`;
-
-  const glerr = Number(info.oglGlError) || 0;
-  elements.hudGlError.textContent = `0x${glerr.toString(16)}`;
 
   // §28v: richer diagnostic badges parsed from the worker helper
   // string so screenshots carry render/JIT health at a glance.
@@ -821,11 +846,6 @@ function updateScreenHud(info) {
   elements.hudWgx.textContent = wgx
     ? `d${wgx[1]} mp${wgx[2]} mb${wgx[3]} sk${wgx[4]}`
     : "-";
-
-  if (elements.statusPill && elements.hudStatus) {
-    const txt = elements.statusPill.textContent || "";
-    elements.hudStatus.textContent = txt.length > 80 ? txt.slice(0, 77) + "..." : txt;
-  }
 }
 
 
@@ -855,21 +875,22 @@ async function applyGameProfile(file) {
   }
 }
 
-async function mountFile(file) {
+// One mount at a time: a second disc picked during a mount would otherwise boot
+// into the same core while the first one is still being read.
+function mountFile(file) {
+  mountQueue = mountQueue.then(() => mountNext(file));
+  return mountQueue;
+}
+
+async function mountNext(file) {
   try {
     await applyGameProfile(file);
     const game = await host.mountFile(file);
-    // Auto-unmute on disc boot. AudioController defaults to muted because
-    // the AudioContext can only be created after a user gesture; the disc
-    // mount click is the user gesture, so unmute here so audio actually
-    // plays. Users can still mute via the button.
-    if (audio.muted) {
-      await audio.setMuted(false);
-      setTransportGlyph(elements.muteButton,
-                        /unmut/i.test(audio.label()) ? GLYPH.sound : GLYPH.muted,
-                        audio.label(), "Mute or unmute audio");
-    }
+    // Audio starts muted because an AudioContext needs a user gesture, and
+    // mounting a disc normally is one. Users can still mute via the button.
+    await audio.setMuted(false);
     host.setAudioMuted(audio.muted);
+    syncMuteButton();
     syncGameInfo(game);
     host.start();
   } catch (error) {
