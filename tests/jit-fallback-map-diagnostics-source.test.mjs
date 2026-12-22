@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { vendorSkip } from "./helpers/vendor-source.mjs";
 
 const root = new URL("../", import.meta.url);
 
@@ -11,7 +12,7 @@ async function source(path) {
   return readFile(new URL(path, root), "utf8");
 }
 
-test("fallback block-map diagnostics are compile-time gated and default off", async () => {
+test("fallback block-map diagnostics are compile-time gated and default off", { skip: vendorSkip }, async () => {
   const [header, implementation, configure, buildInfo] = await Promise.all([
     source("vendor/dolphin/Source/Core/Core/PowerPC/JitCommon/JitCache.h"),
     source("vendor/dolphin/Source/Core/Core/PowerPC/JitCommon/JitCache.cpp"),
@@ -40,7 +41,7 @@ test("fallback block-map diagnostics are compile-time gated and default off", as
   assert.match(buildInfo, /fallbackMapDiagnostics: configure\.fallbackMapDiagnostics/);
 });
 
-test("diagnostic counters classify every fallback dispatch and reach JIT metrics", async () => {
+test("diagnostic counters classify every fallback dispatch and reach JIT metrics", { skip: vendorSkip }, async () => {
   const [cacheSource, cachedInterpreter, patch] = await Promise.all([
     source("vendor/dolphin/Source/Core/Core/PowerPC/JitCommon/JitCache.cpp"),
     source("vendor/dolphin/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter.cpp"),

@@ -9,12 +9,13 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { vendorSkip } from "./helpers/vendor-source.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const pinnedClang = join(process.env.USERPROFILE ?? "", "emsdk", "upstream", "bin", "clang++.exe");
 const compiler = process.platform === "win32" ? pinnedClang : "clang++";
 
-test("uniform fast path is default-off, normal-path-only, and keeps exact live comparisons", async () => {
+test("uniform fast path is default-off, normal-path-only, and keeps exact live comparisons", { skip: vendorSkip }, async () => {
   const [patch, gfx] = await Promise.all([
     readFile(new URL(
       "../patches/dolphin-wasm/snapshot/0038-webgpu-guarded-uniform-compare.patch",
