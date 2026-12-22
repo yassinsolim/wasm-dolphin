@@ -577,7 +577,7 @@ export class EmulatorHost {
         return this.game;
       } catch (error) {
         this.mode = "demo";
-        this.onStatus(`Dolphin adapter fallback: ${error.message}`);
+        this.onStatus(`Dolphin adapter fallback: ${error.message}`, "error");
       }
     } else {
       this.mode = "demo";
@@ -626,7 +626,8 @@ export class EmulatorHost {
     this.lastCoreTicksForSpeed = 0;
     this.resetVisibleSampler();
     this.adapter.reset();
-    this.renderDemo();
+    // Reset draws the demo's first frame, but must not draw over a running game.
+    if (this.mode === "demo") this.renderDemo();
     this.publishFrame();
   }
 
@@ -635,8 +636,10 @@ export class EmulatorHost {
     this.adapter.setInputMask(this.buttonMask);
   }
 
-  setInputState(inputState) {
-    this.buttonMask = inputState?.mask >>> 0;
+  // `pressed` holds the button names to show; it can name gamepad stick
+  // directions that `inputState` carries only as analog values.
+  setInputState(inputState, pressed = null) {
+    this.buttonMask = pressed ? buttonMaskFromPressed(pressed) : inputState?.mask >>> 0;
     this.adapter.setInputState?.(inputState);
   }
 
@@ -647,14 +650,19 @@ export class EmulatorHost {
       return;
     }
 
-    localStorage.setItem(
-      SAVE_KEY,
-      JSON.stringify({
-        frame: this.frame,
-        game: this.game,
-        savedAt: new Date().toISOString()
-      })
-    );
+    try {
+      localStorage.setItem(
+        SAVE_KEY,
+        JSON.stringify({
+          frame: this.frame,
+          game: this.game,
+          savedAt: new Date().toISOString()
+        })
+      );
+    } catch (error) {
+      this.onStatus(`Demo save slot not written: ${error.message}`, "error");
+      return;
+    }
     this.onStatus("Demo save slot written");
   }
 
@@ -665,15 +673,20 @@ export class EmulatorHost {
       return;
     }
 
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) {
-      this.onStatus("No demo save slot");
+    let state;
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) {
+        this.onStatus("No demo save slot");
+        return;
+      }
+      state = JSON.parse(raw);
+      this.frame = Number(state.frame) || 0;
+      this.game = state.game ?? this.game;
+    } catch (error) {
+      this.onStatus(`Demo save slot not readable: ${error.message}`, "error");
       return;
     }
-
-    const state = JSON.parse(raw);
-    this.frame = Number(state.frame) || 0;
-    this.game = state.game ?? this.game;
     this.renderDemo();
     this.publishFrame();
     this.onStatus("Demo save slot loaded");

@@ -69,3 +69,16 @@ test("producer rejects malformed header metadata and non-48k core", () => {
   f.core.audioSampleRate = () => 44100;
   assert.equal(f.producer.install(valid.sab).reason, "core-sample-rate");
 });
+
+test("time spent stopped is not recorded as a late producer timer", async () => {
+  const f = fixture();
+  f.producer.install(createAudioPcmRing().sab, { muted: false });
+  f.producer.timerTick();
+  f.producer.stop();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  const ring = createAudioPcmRing();
+  f.producer.install(ring.sab, { muted: false });
+  f.producer.timerTick();
+  assert.equal(Atomics.load(ring.header, AUDIO_PCM_HEADER.PRODUCER_TIMER_GAP_MAX_US), 0);
+});
