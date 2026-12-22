@@ -3,8 +3,8 @@
   "normalization": "git-blob-lf",
   "root": {
     "baseCommit": "e22551eae1c84a7e4d0b6a5c519ef4ed4ef69df1",
-    "resultTree": "dd6f5548aa13de585ec9988130f98aa9d0ce1982",
-    "changedPathCount": 113,
+    "resultTree": "bf334ae4fa06ffdc921b8a9f0eb7e3f5a56d5900",
+    "changedPathCount": 114,
     "records": [
       {
         "path": "CMakeLists.txt",
@@ -677,9 +677,9 @@
         "status": "A",
         "mode": "100644",
         "baseBlob": null,
-        "resultBlob": "b4410ed7074dd8d4b240e4d984b7eb777f799073",
-        "size": 109251,
-        "sha256": "da43b6411de33fa0ca6ffcb83b51f93ad3e257d7525fd2b994584356e3c999fb"
+        "resultBlob": "1d077300c02a4ed091b1a642f0cd2768ec0b15e6",
+        "size": 109397,
+        "sha256": "3f4bf47be394c14a979cffd62b9582f4819b6803ddb09c84839dec3509985174"
       },
       {
         "path": "Source/Core/VideoBackends/WebGPU/WebGPUGfx.h",
@@ -889,6 +889,15 @@
         "sha256": "5d2514d167829d85a17ca49b02c20f1ecbbaf958cba92283862558a5bb6fb468"
       },
       {
+        "path": "Source/Core/VideoCommon/TextureCacheBase.cpp",
+        "status": "M",
+        "mode": "100644",
+        "baseBlob": "bbcd1140b4ed2151a3e2e217f384046eadeb5f6e",
+        "resultBlob": "2a5ea560bdef97404bb1449f61c5e2d732b6c805",
+        "size": 126528,
+        "sha256": "7d2a522c6f771a9d89a0387fcf7ecb5846d69fad2e6a873a7b4c046166392b2a"
+      },
+      {
         "path": "Source/Core/VideoCommon/TextureConversionShader.cpp",
         "status": "M",
         "mode": "100644",
@@ -1059,5 +1068,5 @@
       ]
     }
   ],
-  "contentSha256": "40fd280c77363ec774d077f92880cfc334dfc38c36129455cafb15258ee53878"
+  "contentSha256": "baeaa0fa5a02a296ea238e8a6ebe64252efeafcd1029903db1d8c6c90b78f8cf"
 }

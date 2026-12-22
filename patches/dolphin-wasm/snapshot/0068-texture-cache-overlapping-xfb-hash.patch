@@ -1,0 +1,13 @@
+diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCommon/TextureCacheBase.cpp
+index bbcd1140b4..2a5ea560bd 100644
+--- a/Source/Core/VideoCommon/TextureCacheBase.cpp
++++ b/Source/Core/VideoCommon/TextureCacheBase.cpp
+@@ -2573,7 +2573,7 @@ void TextureCacheBase::FlushEFBCopy(TCacheEntry* entry)
+           overlapping_entry->OverlapsMemoryRange(entry->addr, covered_range))
+       {
+         const u64 overlapping_hash = overlapping_entry->CalculateHash();
+-        entry->SetHashes(overlapping_hash, overlapping_hash);
++        overlapping_entry->SetHashes(overlapping_hash, overlapping_hash);
+       }
+     }
+   }
