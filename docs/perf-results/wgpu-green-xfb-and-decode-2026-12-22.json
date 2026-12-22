@@ -1,0 +1,1274 @@
+{
+ "schema": 1,
+ "game": "G8MP01",
+ "fpsWindowSeconds": [
+  15,
+  60
+ ],
+ "urls": {
+  "base": "http://127.0.0.1:8092/?coreid=sha256%3A6576db6d115fd74751a68269fbb38a33bb6c6d2e1cd9f713fb0e11038b87ca8f&core=upstream&video=wgpu&presenter=webgpu&cpu=dual&speed=1&pacing=tick&present=full&wasmjit=1&jittier=guarded&jitwarmup=700&queue=4&oc=1&fastsw=1&metrics=1&probe=boot-matrix-paper-mario-the-thousand-year-door",
+  "fix": "http://127.0.0.1:8092/?coreid=sha256%3Aac02b2f901b114bd3691facac6919c64b691eba9b4261c56bfd0ce577a5f57ca&core=upstream&video=wgpu&presenter=webgpu&cpu=dual&speed=1&pacing=tick&present=full&wasmjit=1&jittier=guarded&jitwarmup=700&queue=4&oc=1&fastsw=1&metrics=1&probe=boot-matrix-paper-mario-the-thousand-year-door",
+  "final": "http://127.0.0.1:8092/?coreid=sha256%3A189f08f7f42ee63d099153c4c5d7d6fd8c5446e6e2033c05e330b519b7e2a771&core=upstream&video=wgpu&presenter=webgpu&cpu=dual&speed=1&pacing=tick&present=full&wasmjit=1&jittier=guarded&jitwarmup=700&queue=4&oc=1&fastsw=1&metrics=1&probe=boot-matrix-paper-mario-the-thousand-year-door"
+ },
+ "arms": {
+  "base": "6576db6d115fd74751a68269fbb38a33bb6c6d2e1cd9f713fb0e11038b87ca8f",
+  "fix": "ac02b2f901b114bd3691facac6919c64b691eba9b4261c56bfd0ce577a5f57ca",
+  "final": "189f08f7f42ee63d099153c4c5d7d6fd8c5446e6e2033c05e330b519b7e2a771"
+ },
+ "rows": [
+  {
+   "round": 0,
+   "slot": 0,
+   "arm": "base",
+   "startedAt": "2026-12-22T11:06:29.094Z",
+   "cpuUtilityBeforePct": 99.5,
+   "fps": 18.464,
+   "frames": 813,
+   "decodeSamples": 59,
+   "decodeMedianMs": 1.3,
+   "decodeMaxMs": 1.9,
+   "screenshotsGreen": [
+    {
+     "second": 0,
+     "greenPct": 0
+    },
+    {
+     "second": 10,
+     "greenPct": 86.7
+    },
+    {
+     "second": 21,
+     "greenPct": 86.7
+    },
+    {
+     "second": 31,
+     "greenPct": 86.7
+    },
+    {
+     "second": 40,
+     "greenPct": 86.7
+    },
+    {
+     "second": 50,
+     "greenPct": 85.9
+    },
+    {
+     "second": 61,
+     "greenPct": 0
+    }
+   ],
+   "screenshotT021Sha256": "f0fcab05cf7b9ee03b5466cf91fbd201a6261c3cdf97e92419924e5ca38079ef",
+   "samplesSha256": "91b1c2fc132a887659d7b38ad6413a1f8bfbe7ae688189544ce6c7b1c6e7f734",
+   "verdict": "boots"
+  },
+  {
+   "round": 0,
+   "slot": 1,
+   "arm": "fix",
+   "startedAt": "2026-12-22T11:07:59.667Z",
+   "cpuUtilityBeforePct": 75,
+   "fps": 21.334,
+   "frames": 943,
+   "decodeSamples": 61,
+   "decodeMedianMs": 1.3,
+   "decodeMaxMs": 4.7,
+   "screenshotsGreen": [
+    {
+     "second": 0,
+     "greenPct": 0
+    },
+    {
+     "second": 10,
+     "greenPct": 0
+    },
+    {
+     "second": 21,
+     "greenPct": 0
+    },
+    {
+     "second": 31,
+     "greenPct": 0
+    },
+    {
+     "second": 40,
+     "greenPct": 0
+    },
+    {
+     "second": 51,
+     "greenPct": 0
+    },
+    {
+     "second": 61,
+     "greenPct": 0
+    }
+   ],
+   "screenshotT021Sha256": "106ff17404af3d4e9a105a51d7c4e8ef6cc098c61597c79a28232fbc9149d752",
+   "samplesSha256": "3fdf196af6d62d592851429fe0593341c8efaf40b39256971f829bb96331a7fb",
+   "verdict": "black"
+  },
+  {
+   "round": 0,
+   "slot": 2,
+   "arm": "final",
+   "startedAt": "2026-12-22T11:09:29.835Z",
+   "cpuUtilityBeforePct": 75,
+   "fps": 26.586,
+   "frames": 1174,
+   "decodeSamples": 61,
+   "decodeMedianMs": 0,
+   "decodeMaxMs": 0,
+   "screenshotsGreen": [
+    {
+     "second": 0,
+     "greenPct": 0
+    },
+    {
+     "second": 10,
+     "greenPct": 0
+    },
+    {
+     "second": 21,
+     "greenPct": 0
+    },
+    {
+     "second": 31,
+     "greenPct": 0
+    },
+    {
+     "second": 40,
+     "greenPct": 0
+    },
+    {
+     "second": 50,
+     "greenPct": 0
+    },
+    {
+     "second": 61,
+     "greenPct": 0
+    }
+   ],
+   "screenshotT021Sha256": "3661fcbd6fdddee3e1cf66fcd60b66412882aea544bacf58da1e663d0c442139",
+   "samplesSha256": "1fb42303f493a399a7b584fccace3c69a4a3ada2b5c04059de794b98371d2f61",
+   "verdict": "black"
+  },
+  {
+   "round": 1,
+   "slot": 0,
+   "arm": "fix",
+   "startedAt": "2026-12-22T11:10:59.853Z",
+   "cpuUtilityBeforePct": 33.2,
+   "fps": 25.383,
+   "frames": 1104,
+   "decodeSamples": 61,
+   "decodeMedianMs": 1.2,
+   "decodeMaxMs": 1.9,
+   "screenshotsGreen": [
+    {
+     "second": 0,
+     "greenPct": 0
+    },
+    {
+     "second": 10,
+     "greenPct": 0
+    },
+    {
+     "second": 21,
+     "greenPct": 0
+    },
+    {
+     "second": 30,
+     "greenPct": 0
+    },
+    {
+     "second": 40,
+     "greenPct": 0
+    },
+    {
+     "second": 51,
+     "greenPct": 0
+    },
+    {
+     "second": 60,
+     "greenPct": 0
+    }
+   ],
+   "screenshotT021Sha256": "c29bc47205bcb89fd2e4f5dc307f91ed2972f5350acd1019c6a7cbe3c3e10cf8",
+   "samplesSha256": "7f20b9e34c3a5b2cd5d8a21bfafbada3a5b1dfb6b86d1fc6815f863db4e968b9",
+   "verdict": "black"
+  },
+  {
+   "round": 1,
+   "slot": 1,
+   "arm": "base",
+   "startedAt": "2026-12-22T11:12:29.999Z",
+   "cpuUtilityBeforePct": 62.4,
+   "fps": 20.85,
+   "frames": 921,
+   "decodeSamples": 61,
+   "decodeMedianMs": 1.2,
+   "decodeMaxMs": 2.1,
+   "screenshotsGreen": [
+    {
+     "second": 0,
+     "greenPct": 0
+    },
+    {
+     "second": 10,
+     "greenPct": 0
+    },
+    {
+     "second": 21,
+     "greenPct": 86.7
+    },
+    {
+     "second": 31,
+     "greenPct": 85.9
+    },
+    {
+     "second": 40,
+     "greenPct": 86.6
+    },
+    {
+     "second": 50,
+     "greenPct": 0
+    },
+    {
+     "second": 61,
+     "greenPct": 0
+    }
+   ],
+   "screenshotT021Sha256": "35bbdf8e8a1589e2247162bd681657811e4d66bcc951b078764b0ba2cbf8c029",
+   "samplesSha256": "2b010f21362fc3b7fb16b34ea2aef156b27f05a3fb37e0b58571a2912066c213",
+   "verdict": "black"
+  },
+  {
+   "round": 1,
+   "slot": 2,
+   "arm": "final",
+   "startedAt": "2026-12-22T11:13:59.946Z",
+   "cpuUtilityBeforePct": 61.6,
+   "fps": 24.958,
+   "frames": 1102,
+   "decodeSamples": 61,
+   "decodeMedianMs": 0,
+   "decodeMaxMs": 0,
+   "screenshotsGreen": [
+    {
+     "second": 0,
+     "greenPct": 0
+    },
+    {
+     "second": 10,
+     "greenPct": 0
+    },
+    {
+     "second": 21,
+     "greenPct": 0
+    },
+    {
+     "second": 31,
+     "greenPct": 0
+    },
+    {
+     "second": 40,
+     "greenPct": 0
+    },
+    {
+     "second": 50,
+     "greenPct": 0
+    },
+    {
+     "second": 61,
+     "greenPct": 0
+    }
+   ],
+   "screenshotT021Sha256": "f88482922e9e81d7993f597c3f923ff876e29a06c1b0bfc519bea5cd3001b1dd",
+   "samplesSha256": "139e86eba789e454caa8ea49fa30bb659defcc76e3c67cf70cb09f4e8efedb79",
+   "verdict": "black"
+  },
+  {
+   "round": 2,
+   "slot": 0,
+   "arm": "final",
+   "startedAt": "2026-12-22T11:15:29.697Z",
+   "cpuUtilityBeforePct": 73.1,
+   "fps": 20.89,
+   "frames": 923,
+   "decodeSamples": 61,
+   "decodeMedianMs": 0,
+   "decodeMaxMs": 0,
+   "screenshotsGreen": [
+    {
+     "second": 0,
+     "greenPct": 0
+    },
+    {
+     "second": 10,
+     "greenPct": 0
+    },
+    {
+     "second": 21,
+     "greenPct": 0
+    },
+    {
+     "second": 31,
+     "greenPct": 0
+    },
+    {
+     "second": 40,
+     "greenPct": 0
+    },
+    {
+     "second": 50,
+     "greenPct": 0
+    },
+    {
+     "second": 61,
+     "greenPct": 0
+    }
+   ],
+   "screenshotT021Sha256": "4ffccf350306a137de3dd67ed6223a6bd4f640837e098a5b2b09c3d7a477beb6",
+   "samplesSha256": "ec7911297fbf11139d4f887ca74c3ed107f6fb51e378d3687aed7a48539494af",
+   "verdict": "black"
+  },
+  {
+   "round": 2,
+   "slot": 1,
+   "arm": "base",
+   "startedAt": "2026-12-22T11:16:59.792Z",
+   "cpuUtilityBeforePct": 58.6,
+   "fps": 21.314,
+   "frames": 943,
+   "decodeSamples": 61,
+   "decodeMedianMs": 1.2,
+   "decodeMaxMs": 4.5,
+   "screenshotsGreen": [
+    {
+     "second": 0,
+     "greenPct": 0
+    },
+    {
+     "second": 10,
+     "greenPct": 86.7
+    },
+    {
+     "second": 21,
+     "greenPct": 86.7
+    },
+    {
+     "second": 31,
+     "greenPct": 85.9
+    },
+    {
+     "second": 40,
+     "greenPct": 86.5
+    },
+    {
+     "second": 50,
+     "greenPct": 86.5
+    },
+    {
+     "second": 61,
+     "greenPct": 0
+    }
+   ],
+   "screenshotT021Sha256": "dced40bc1f18812d3e0d89e0e448ce05016eaed9e4b2223805725b51bc416804",
+   "samplesSha256": "abc0888e15b702d2ac817b65be88c740bd1e82b02c24b43a97eab0c92d5218e2",
+   "verdict": "black"
+  },
+  {
+   "round": 2,
+   "slot": 2,
+   "arm": "fix",
+   "startedAt": "2026-12-22T11:18:29.579Z",
+   "cpuUtilityBeforePct": 50.5,
+   "fps": 24.692,
+   "frames": 1090,
+   "decodeSamples": 61,
+   "decodeMedianMs": 1.2,
+   "decodeMaxMs": 1.8,
+   "screenshotsGreen": [
+    {
+     "second": 0,
+     "greenPct": 0
+    },
+    {
+     "second": 10,
+     "greenPct": 0
+    },
+    {
+     "second": 21,
+     "greenPct": 0
+    },
+    {
+     "second": 31,
+     "greenPct": 0
+    },
+    {
+     "second": 40,
+     "greenPct": 0
+    },
+    {
+     "second": 50,
+     "greenPct": 0
+    },
+    {
+     "second": 61,
+     "greenPct": 0
+    }
+   ],
+   "screenshotT021Sha256": "41c53da23afedf6b49d413cca75ae6577a96d3d026856c1baf03f0db85fe79d2",
+   "samplesSha256": "25ada6b8615f503b88118c8e2cb2f7b4470e6b9676a50d9b9911413d19166ebc",
+   "verdict": "black"
+  },
+  {
+   "round": 3,
+   "slot": 0,
+   "arm": "base",
+   "startedAt": "2026-12-22T11:19:39.688Z",
+   "cpuUtilityBeforePct": 55.6,
+   "fps": 19.19,
+   "frames": 847,
+   "decodeSamples": 59,
+   "decodeMedianMs": 1.2,
+   "decodeMaxMs": 1.9,
+   "screenshotsGreen": [
+    {
+     "second": 0,
+     "greenPct": 0
+    },
+    {
+     "second": 10,
+     "greenPct": 86.7
+    },
+    {
+     "second": 21,
+     "greenPct": 86.7
+    },
+    {
+     "second": 31,
+     "greenPct": 86.7
+    },
+    {
+     "second": 40,
+     "greenPct": 86.7
+    },
+    {
+     "second": 50,
+     "greenPct": 85.9
+    },
+    {
+     "second": 61,
+     "greenPct": 0
+    }
+   ],
+   "screenshotT021Sha256": "1c8f6fcc55cd3c67649285f752e8fe950c2aba2113f699f7afffc39f4fe22fc6",
+   "samplesSha256": "188b09410b0241f11f2fea5d74208d94533f95349edc7607e7db427db05a0987",
+   "verdict": "boots"
+  },
+  {
+   "round": 3,
+   "slot": 1,
+   "arm": "final",
+   "startedAt": "2026-12-22T11:21:09.967Z",
+   "cpuUtilityBeforePct": 70.6,
+   "fps": 23.817,
+   "frames": 1054,
+   "decodeSamples": 61,
+   "decodeMedianMs": 0,
+   "decodeMaxMs": 0,
+   "screenshotsGreen": [
+    {
+     "second": 0,
+     "greenPct": 0
+    },
+    {
+     "second": 10,
+     "greenPct": 0
+    },
+    {
+     "second": 21,
+     "greenPct": 0
+    },
+    {
+     "second": 31,
+     "greenPct": 0
+    },
+    {
+     "second": 40,
+     "greenPct": 0
+    },
+    {
+     "second": 50,
+     "greenPct": 0
+    },
+    {
+     "second": 61,
+     "greenPct": 0
+    }
+   ],
+   "screenshotT021Sha256": "ee0dcc937c9f49f9376e161f052027c69c68383e33e06c2a9258f72487da9ee5",
+   "samplesSha256": "58bfc2b8f4b11e9b413fedd172f2435e87aba38e4767664a9b453517164ed5cd",
+   "verdict": "black"
+  },
+  {
+   "round": 3,
+   "slot": 2,
+   "arm": "fix",
+   "startedAt": "2026-12-22T11:22:39.724Z",
+   "cpuUtilityBeforePct": 56.5,
+   "fps": 27.302,
+   "frames": 1207,
+   "decodeSamples": 61,
+   "decodeMedianMs": 1.2,
+   "decodeMaxMs": 1.5,
+   "screenshotsGreen": [
+    {
+     "second": 0,
+     "greenPct": 0
+    },
+    {
+     "second": 10,
+     "greenPct": 0
+    },
+    {
+     "second": 21,
+     "greenPct": 0
+    },
+    {
+     "second": 31,
+     "greenPct": 0
+    },
+    {
+     "second": 40,
+     "greenPct": 0
+    },
+    {
+     "second": 50,
+     "greenPct": 0
+    },
+    {
+     "second": 61,
+     "greenPct": 0
+    }
+   ],
+   "screenshotT021Sha256": "72bebaa50b9db4f4003d6019e2de0df0216cfa62aeb2f0b20288406605239467",
+   "samplesSha256": "2b2652a89e7c3f96276af4e3c795d7a0cb47704554f1c9ea9fecfcbcbce7a6a4",
+   "verdict": "black"
+  },
+  {
+   "round": 4,
+   "slot": 0,
+   "arm": "fix",
+   "startedAt": "2026-12-22T11:24:09.228Z",
+   "cpuUtilityBeforePct": 41.6,
+   "fps": 27.549,
+   "frames": 1214,
+   "decodeSamples": 61,
+   "decodeMedianMs": 1.2,
+   "decodeMaxMs": 1.4,
+   "screenshotsGreen": [
+    {
+     "second": 0,
+     "greenPct": 0
+    },
+    {
+     "second": 10,
+     "greenPct": 0
+    },
+    {
+     "second": 21,
+     "greenPct": 0
+    },
+    {
+     "second": 31,
+     "greenPct": 0
+    },
+    {
+     "second": 40,
+     "greenPct": 0
+    },
+    {
+     "second": 50,
+     "greenPct": 0
+    },
+    {
+     "second": 61,
+     "greenPct": 0
+    }
+   ],
+   "screenshotT021Sha256": "d8036043dde7aae9e256a3ad71636ed2fabb910f9e7418dc9f8632f5ac0b8efe",
+   "samplesSha256": "5c70e73c6da5a5e7589b44ce093ac52b39b25be2617494d69532e1978bfda7cf",
+   "verdict": "black"
+  },
+  {
+   "round": 4,
+   "slot": 1,
+   "arm": "final",
+   "startedAt": "2026-12-22T11:25:38.749Z",
+   "cpuUtilityBeforePct": 42.6,
+   "fps": 27.757,
+   "frames": 1223,
+   "decodeSamples": 61,
+   "decodeMedianMs": 0,
+   "decodeMaxMs": 0,
+   "screenshotsGreen": [
+    {
+     "second": 0,
+     "greenPct": 0
+    },
+    {
+     "second": 10,
+     "greenPct": 0
+    },
+    {
+     "second": 21,
+     "greenPct": 0
+    },
+    {
+     "second": 31,
+     "greenPct": 0
+    },
+    {
+     "second": 40,
+     "greenPct": 0
+    },
+    {
+     "second": 50,
+     "greenPct": 0
+    },
+    {
+     "second": 61,
+     "greenPct": 0
+    }
+   ],
+   "screenshotT021Sha256": "5ed45d8220cf4a102be73da893d0ab1306add2760c0b185a7ec43b0b0a356148",
+   "samplesSha256": "808bbc19a8736ae86be696794bba9608fe67b8fdf0d7d487891f4099f78fa2d5",
+   "verdict": "black"
+  },
+  {
+   "round": 4,
+   "slot": 2,
+   "arm": "base",
+   "startedAt": "2026-12-22T11:27:08.467Z",
+   "cpuUtilityBeforePct": 39.3,
+   "fps": 25.591,
+   "frames": 1133,
+   "decodeSamples": 61,
+   "decodeMedianMs": 1.2,
+   "decodeMaxMs": 1.7,
+   "screenshotsGreen": [
+    {
+     "second": 0,
+     "greenPct": 0
+    },
+    {
+     "second": 10,
+     "greenPct": 86.7
+    },
+    {
+     "second": 21,
+     "greenPct": 85.9
+    },
+    {
+     "second": 31,
+     "greenPct": 0
+    },
+    {
+     "second": 40,
+     "greenPct": 0
+    },
+    {
+     "second": 50,
+     "greenPct": 0
+    },
+    {
+     "second": 61,
+     "greenPct": 0
+    }
+   ],
+   "screenshotT021Sha256": "ce2f915e0dce11a5f2a5dee426b3bc24925bd48cd4d34d4a4f7faaaff4b7f674",
+   "samplesSha256": "f8819d5154b0f08a247be75e101e3b04ced93dc3c50b68e58d1e32dea59424ed",
+   "verdict": "black"
+  },
+  {
+   "round": 5,
+   "slot": 0,
+   "arm": "final",
+   "startedAt": "2026-12-22T11:28:38.329Z",
+   "cpuUtilityBeforePct": 53.3,
+   "fps": 27.995,
+   "frames": 1241,
+   "decodeSamples": 61,
+   "decodeMedianMs": 0,
+   "decodeMaxMs": 0,
+   "screenshotsGreen": [
+    {
+     "second": 0,
+     "greenPct": 0
+    },
+    {
+     "second": 10,
+     "greenPct": 0
+    },
+    {
+     "second": 21,
+     "greenPct": 0
+    },
+    {
+     "second": 31,
+     "greenPct": 0
+    },
+    {
+     "second": 40,
+     "greenPct": 0
+    },
+    {
+     "second": 51,
+     "greenPct": 0
+    },
+    {
+     "second": 61,
+     "greenPct": 0
+    }
+   ],
+   "screenshotT021Sha256": "68929e0214182d42ba751b9c2210b0f95bc5fd848e7f1925fd5d2582f1f18bfc",
+   "samplesSha256": "e7670521e4fd3ffafba519ad99a5f3fed685285fba8e34868027d5e92b84b69c",
+   "verdict": "black"
+  },
+  {
+   "round": 5,
+   "slot": 1,
+   "arm": "fix",
+   "startedAt": "2026-12-22T11:30:07.866Z",
+   "cpuUtilityBeforePct": 47,
+   "fps": 27.602,
+   "frames": 1216,
+   "decodeSamples": 61,
+   "decodeMedianMs": 1.2,
+   "decodeMaxMs": 1.8,
+   "screenshotsGreen": [
+    {
+     "second": 0,
+     "greenPct": 0
+    },
+    {
+     "second": 10,
+     "greenPct": 0
+    },
+    {
+     "second": 21,
+     "greenPct": 0
+    },
+    {
+     "second": 31,
+     "greenPct": 0
+    },
+    {
+     "second": 40,
+     "greenPct": 0
+    },
+    {
+     "second": 50,
+     "greenPct": 0
+    },
+    {
+     "second": 61,
+     "greenPct": 0
+    }
+   ],
+   "screenshotT021Sha256": "ccdb40a559951d6e9cfc5af30a268839f5b65545f0d4e2b5b523b10548ebb345",
+   "samplesSha256": "4af3c46afbd35b58a660754f2b9e0075ca0b4d8f97123648711290e577d5f191",
+   "verdict": "black"
+  },
+  {
+   "round": 5,
+   "slot": 2,
+   "arm": "base",
+   "startedAt": "2026-12-22T11:31:37.302Z",
+   "cpuUtilityBeforePct": 42.8,
+   "fps": 27.496,
+   "frames": 1211,
+   "decodeSamples": 61,
+   "decodeMedianMs": 1.2,
+   "decodeMaxMs": 2,
+   "screenshotsGreen": [
+    {
+     "second": 0,
+     "greenPct": 0
+    },
+    {
+     "second": 10,
+     "greenPct": 86.7
+    },
+    {
+     "second": 21,
+     "greenPct": 85.9
+    },
+    {
+     "second": 31,
+     "greenPct": 0
+    },
+    {
+     "second": 40,
+     "greenPct": 0
+    },
+    {
+     "second": 50,
+     "greenPct": 0
+    },
+    {
+     "second": 61,
+     "greenPct": 0
+    }
+   ],
+   "screenshotT021Sha256": "3542e073f7e044e506c7b664aae90446b0f61b1adc9098de416be507b9ec372b",
+   "samplesSha256": "f79e38f73b9c9b9fa56af41d26aade23a91c2de1c22a23512934e9d23107084b",
+   "verdict": "black"
+  },
+  {
+   "round": 6,
+   "slot": 0,
+   "arm": "base",
+   "startedAt": "2026-12-22T11:33:06.828Z",
+   "cpuUtilityBeforePct": 30.9,
+   "fps": 26.074,
+   "frames": 1153,
+   "decodeSamples": 61,
+   "decodeMedianMs": 1.2,
+   "decodeMaxMs": 1.8,
+   "screenshotsGreen": [
+    {
+     "second": 0,
+     "greenPct": 0
+    },
+    {
+     "second": 10,
+     "greenPct": 86.7
+    },
+    {
+     "second": 21,
+     "greenPct": 85.9
+    },
+    {
+     "second": 31,
+     "greenPct": 0
+    },
+    {
+     "second": 40,
+     "greenPct": 0
+    },
+    {
+     "second": 50,
+     "greenPct": 0
+    },
+    {
+     "second": 61,
+     "greenPct": 0
+    }
+   ],
+   "screenshotT021Sha256": "951de6c985cf764f923e3cedaecedd617835cd487db982f9b859e111177c9607",
+   "samplesSha256": "4164c4a6b8c47d2712ced6d33ee43f90d2eb33867d300a8a066cf9b9fc24101f",
+   "verdict": "black"
+  },
+  {
+   "round": 6,
+   "slot": 1,
+   "arm": "fix",
+   "startedAt": "2026-12-22T11:34:36.713Z",
+   "cpuUtilityBeforePct": 73.3,
+   "fps": 26.28,
+   "frames": 1165,
+   "decodeSamples": 61,
+   "decodeMedianMs": 1.2,
+   "decodeMaxMs": 1.9,
+   "screenshotsGreen": [
+    {
+     "second": 0,
+     "greenPct": 0
+    },
+    {
+     "second": 10,
+     "greenPct": 0
+    },
+    {
+     "second": 21,
+     "greenPct": 0
+    },
+    {
+     "second": 31,
+     "greenPct": 0
+    },
+    {
+     "second": 40,
+     "greenPct": 0
+    },
+    {
+     "second": 51,
+     "greenPct": 0
+    },
+    {
+     "second": 61,
+     "greenPct": 0
+    }
+   ],
+   "screenshotT021Sha256": "641d856e2476b51479caa1c4bab6e54fd8142a3a0fcf7eec43a44ae3722b5645",
+   "samplesSha256": "1c5c45a6470b17bbe5bbb458e15fdb757b645dc1a651bd151ba415c2a234cb5e",
+   "verdict": "black"
+  },
+  {
+   "round": 6,
+   "slot": 2,
+   "arm": "final",
+   "startedAt": "2026-12-22T11:36:06.695Z",
+   "cpuUtilityBeforePct": 49.5,
+   "fps": 25.315,
+   "frames": 1118,
+   "decodeSamples": 61,
+   "decodeMedianMs": 0,
+   "decodeMaxMs": 0,
+   "screenshotsGreen": [
+    {
+     "second": 0,
+     "greenPct": 0
+    },
+    {
+     "second": 10,
+     "greenPct": 0
+    },
+    {
+     "second": 21,
+     "greenPct": 0
+    },
+    {
+     "second": 31,
+     "greenPct": 0
+    },
+    {
+     "second": 40,
+     "greenPct": 0
+    },
+    {
+     "second": 50,
+     "greenPct": 0
+    },
+    {
+     "second": 61,
+     "greenPct": 0
+    }
+   ],
+   "screenshotT021Sha256": "e3a6ff62ec067a0c61b1f492fb17f1ba3cecb7455710690515ba68281017983f",
+   "samplesSha256": "1522f407ef5bdb81172f3d10f416a0576692bf4e6f65532f0b9df0aac5d84718",
+   "verdict": "black"
+  },
+  {
+   "round": 7,
+   "slot": 0,
+   "arm": "fix",
+   "startedAt": "2026-12-22T11:37:45.610Z",
+   "cpuUtilityBeforePct": 92.6,
+   "fps": 25.17,
+   "frames": 1109,
+   "decodeSamples": 61,
+   "decodeMedianMs": 1.2,
+   "decodeMaxMs": 2.3,
+   "screenshotsGreen": [
+    {
+     "second": 0,
+     "greenPct": 0
+    },
+    {
+     "second": 10,
+     "greenPct": 0
+    },
+    {
+     "second": 21,
+     "greenPct": 0
+    },
+    {
+     "second": 31,
+     "greenPct": 0
+    },
+    {
+     "second": 40,
+     "greenPct": 0
+    },
+    {
+     "second": 50,
+     "greenPct": 0
+    },
+    {
+     "second": 61,
+     "greenPct": 0
+    }
+   ],
+   "screenshotT021Sha256": "fbb158801a8adae4a04d5634e23960c6ef9c11d9e6c6c1509d8ddd68a3ea478d",
+   "samplesSha256": "b9127a55c0c745d2ebf646fc9d0dd65afde7846b3b91c998580bedb3ae243098",
+   "verdict": "black"
+  },
+  {
+   "round": 7,
+   "slot": 1,
+   "arm": "base",
+   "startedAt": "2026-12-22T11:39:15.187Z",
+   "cpuUtilityBeforePct": 52.2,
+   "fps": 26.798,
+   "frames": 1182,
+   "decodeSamples": 61,
+   "decodeMedianMs": 1.2,
+   "decodeMaxMs": 1.5,
+   "screenshotsGreen": [
+    {
+     "second": 0,
+     "greenPct": 0
+    },
+    {
+     "second": 10,
+     "greenPct": 86.7
+    },
+    {
+     "second": 21,
+     "greenPct": 85.9
+    },
+    {
+     "second": 31,
+     "greenPct": 0
+    },
+    {
+     "second": 41,
+     "greenPct": 0
+    },
+    {
+     "second": 50,
+     "greenPct": 0
+    },
+    {
+     "second": 61,
+     "greenPct": 0
+    }
+   ],
+   "screenshotT021Sha256": "18e8f31e87a7f1a6c397474266fd288c752140bf0fefe96f5d359b57034d02f7",
+   "samplesSha256": "512e21a375163246223f2c29b418ef81340a1be7f8ebca66af7972a010143b48",
+   "verdict": "black"
+  },
+  {
+   "round": 7,
+   "slot": 2,
+   "arm": "final",
+   "startedAt": "2026-12-22T11:40:44.874Z",
+   "cpuUtilityBeforePct": 42.8,
+   "fps": 28.801,
+   "frames": 1275,
+   "decodeSamples": 61,
+   "decodeMedianMs": 0,
+   "decodeMaxMs": 0,
+   "screenshotsGreen": [
+    {
+     "second": 0,
+     "greenPct": 0
+    },
+    {
+     "second": 10,
+     "greenPct": 0
+    },
+    {
+     "second": 21,
+     "greenPct": 0
+    },
+    {
+     "second": 31,
+     "greenPct": 0
+    },
+    {
+     "second": 40,
+     "greenPct": 0
+    },
+    {
+     "second": 51,
+     "greenPct": 0
+    },
+    {
+     "second": 61,
+     "greenPct": 0
+    }
+   ],
+   "screenshotT021Sha256": "add806359a83e3d6281c011decc25d0ef050b1a6bdab88f99f873219ce396604",
+   "samplesSha256": "830950f6e04a16785532f55f89e3e58b98c11a36c07e29d47681fb048656f12b",
+   "verdict": "black"
+  }
+ ],
+ "supersededUnpinnedBatches": [
+  [
+   {
+    "pair": 0,
+    "arm": "fix",
+    "fps": 25.282,
+    "frames": 1119
+   },
+   {
+    "pair": 0,
+    "arm": "final",
+    "fps": 9.181,
+    "frames": 406
+   },
+   {
+    "pair": 1,
+    "arm": "final",
+    "fps": 9.552,
+    "frames": 422
+   },
+   {
+    "pair": 1,
+    "arm": "fix",
+    "fps": 13.364,
+    "frames": 591
+   },
+   {
+    "pair": 2,
+    "arm": "fix",
+    "fps": 9.946,
+    "frames": 440
+   },
+   {
+    "pair": 2,
+    "arm": "final",
+    "fps": 10.548,
+    "frames": 466
+   },
+   {
+    "pair": 3,
+    "arm": "final",
+    "fps": 9.249,
+    "frames": 409
+   },
+   {
+    "pair": 3,
+    "arm": "fix",
+    "fps": 8.762,
+    "frames": 388
+   },
+   {
+    "pair": 4,
+    "arm": "fix",
+    "fps": 9.318,
+    "frames": 412
+   },
+   {
+    "pair": 4,
+    "arm": "final",
+    "fps": 9.852,
+    "frames": 436
+   },
+   {
+    "pair": 5,
+    "arm": "final",
+    "fps": 9.808,
+    "frames": 434
+   },
+   {
+    "pair": 5,
+    "arm": "fix",
+    "fps": 8.862,
+    "frames": 392
+   }
+  ],
+  [
+   {
+    "pair": 0,
+    "arm": "fix",
+    "fps": 25.841,
+    "frames": 1142
+   },
+   {
+    "pair": 0,
+    "arm": "final",
+    "fps": 10.116,
+    "frames": 448
+   },
+   {
+    "pair": 1,
+    "arm": "final",
+    "fps": 9.532,
+    "frames": 422
+   },
+   {
+    "pair": 1,
+    "arm": "fix",
+    "fps": 9.282,
+    "frames": 412
+   },
+   {
+    "pair": 2,
+    "arm": "fix",
+    "fps": 9.543,
+    "frames": 422
+   },
+   {
+    "pair": 2,
+    "arm": "final",
+    "fps": 9.5,
+    "frames": 420
+   },
+   {
+    "pair": 3,
+    "arm": "final",
+    "fps": 9.96,
+    "frames": 440
+   },
+   {
+    "pair": 3,
+    "arm": "fix",
+    "fps": 17.766,
+    "frames": 786
+   },
+   {
+    "pair": 4,
+    "arm": "fix",
+    "fps": 23.394,
+    "frames": 1037
+   },
+   {
+    "pair": 4,
+    "arm": "final",
+    "fps": 17.879,
+    "frames": 791
+   },
+   {
+    "pair": 5,
+    "arm": "final",
+    "fps": 21.558,
+    "frames": 951
+   },
+   {
+    "pair": 5,
+    "arm": "fix",
+    "fps": 18.636,
+    "frames": 824
+   },
+   {
+    "pair": 6,
+    "arm": "fix",
+    "fps": 23.729,
+    "frames": 1052
+   },
+   {
+    "pair": 6,
+    "arm": "final",
+    "fps": 17.171,
+    "frames": 759
+   },
+   {
+    "pair": 7,
+    "arm": "final",
+    "fps": 24.841,
+    "frames": 1098
+   },
+   {
+    "pair": 7,
+    "arm": "fix",
+    "fps": 18.28,
+    "frames": 810
+   }
+  ]
+ ]
+}

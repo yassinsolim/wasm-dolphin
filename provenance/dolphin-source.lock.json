@@ -25,7 +25,7 @@
       "commit": "01e0577914a75a2569c846778c2f93aa8e6feddd"
     }
   },
-  "patchSeriesSha256": "8e3a1b6101a233488aaedd1dbfc912dda4312423ea7ae44bf8d1df9bf8056d0f",
+  "patchSeriesSha256": "edaa220ec092bb273233eed8a3fdee05aff9de49e077bef206fb93ef4e893dbf",
   "patches": [
     {
       "order": 1,
@@ -541,6 +541,22 @@
     },
     {
       "order": 65,
+      "cwd": ".",
+      "hashMode": "lf-normalized",
+      "path": "patches/dolphin-wasm/snapshot/0068-texture-cache-overlapping-xfb-hash.patch",
+      "size": 642,
+      "sha256": "e096ebef48f4579ebcc8eb041a53529e0bd490435f742e04387184b32c05952a"
+    },
+    {
+      "order": 66,
+      "cwd": ".",
+      "hashMode": "lf-normalized",
+      "path": "patches/dolphin-wasm/snapshot/0069-webgpu-report-canvas-ownership.patch",
+      "size": 1129,
+      "sha256": "9b050c0e821c9cb1692c0c3c8fe3edbe372ced4d2ff3f4449bd5b36fdd9659f6"
+    },
+    {
+      "order": 67,
       "cwd": "Externals/SFML/SFML",
       "hashMode": "lf-normalized",
       "path": "patches/dolphin-wasm/submodules/0001-sfml-emscripten-config.patch",
@@ -548,7 +564,7 @@
       "sha256": "f82197a21fe982ad83f6ee7bbf5a03839b1cebd4d64da3eab11263842bf61d89"
     },
     {
-      "order": 66,
+      "order": 68,
       "cwd": "Externals/xxhash/xxHash",
       "hashMode": "lf-normalized",
       "path": "patches/dolphin-wasm/submodules/0002-xxhash-wasm-simd-scalar.patch",

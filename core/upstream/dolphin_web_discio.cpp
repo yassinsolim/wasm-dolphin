@@ -134,6 +134,7 @@ InputStateSnapshot s_input_state;
 std::mutex s_pad_poll_mutex;
 PadPollSnapshot s_pad_poll;
 bool s_using_xfb_frame = false;
+std::atomic<bool> s_webgpu_owns_canvas{false};
 std::string s_video_stats = "xfb:0";
 float s_presentation_scale = 0.5f;
 std::uint32_t s_frame_signal = 0;
@@ -896,6 +897,11 @@ std::uint32_t* GetFrameSignalPtr()
   return &s_frame_signal;
 }
 
+void DolphinWeb_OnWebGpuPresent()
+{
+  s_webgpu_owns_canvas.store(true, std::memory_order_relaxed);
+}
+
 void DolphinWeb_OnXfb(const std::uint8_t* xfb, std::uint32_t width, std::uint32_t stride,
                       std::uint32_t height)
 {
@@ -917,13 +923,22 @@ void DolphinWeb_OnXfb(const std::uint8_t* xfb, std::uint32_t width, std::uint32_
 
   const int presentation_width = ScaledPresentationDimension(width);
   const int presentation_height = ScaledPresentationDimension(height);
-  DecodeXfbToPresentationBuffer(xfb, width, stride, height, presentation_width,
-                                 presentation_height);
-  const auto decode_done = WebProfileClock::now();
-  s_last_xfb_decode_us = ElapsedMicros(callback_start, decode_done);
-  s_total_xfb_decode_us += s_last_xfb_decode_us;
-  s_max_xfb_decode_us = std::max(s_max_xfb_decode_us, s_last_xfb_decode_us);
-  ++s_xfb_decode_count;
+  // Once the WebGPU command ring presents, it owns the canvas for the life of this module and
+  // nothing reads s_framebuffer again. Keep the frame signal and statistics below, skip the decode.
+  if (s_webgpu_owns_canvas.load(std::memory_order_relaxed))
+  {
+    s_last_xfb_decode_us = 0;
+  }
+  else
+  {
+    DecodeXfbToPresentationBuffer(xfb, width, stride, height, presentation_width,
+                                   presentation_height);
+    const auto decode_done = WebProfileClock::now();
+    s_last_xfb_decode_us = ElapsedMicros(callback_start, decode_done);
+    s_total_xfb_decode_us += s_last_xfb_decode_us;
+    s_max_xfb_decode_us = std::max(s_max_xfb_decode_us, s_last_xfb_decode_us);
+    ++s_xfb_decode_count;
+  }
 
   std::uint32_t hash = 2166136261u;
   std::uint32_t nonzero_samples = 0;
