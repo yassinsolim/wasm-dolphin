@@ -20,6 +20,7 @@ export class DolphinCoreAdapter {
     this.module = null;
     this.api = null;
     this.loaded = false;
+    this.discPath = null;
     this.width = 640;
     this.height = 480;
   }
@@ -46,21 +47,28 @@ export class DolphinCoreAdapter {
 
     try {
       const module = await import(coreUrl);
-      const factory = module.default ?? module.createDolphinCore ?? window.createDolphinCore;
+      const factory = module.default ?? module.createDolphinCore;
       if (typeof factory === "function") {
         return factory;
       }
     } catch {
+      // Not loadable as an ES module; try it as a classic script below.
+    }
+
+    // A classic Emscripten bundle also imports without an error, but its
+    // top-level `var createDolphinCore` stays module-scoped, so a successful
+    // import that exports no factory needs the script tag as well.
+    if (typeof window.createDolphinCore !== "function") {
       await this.injectClassicScript();
-      if (typeof window.createDolphinCore === "function") {
-        return window.createDolphinCore;
-      }
-      if (typeof window.Module === "function") {
-        return window.Module;
-      }
-      if (window.Module && typeof window.Module === "object") {
-        return async () => window.Module;
-      }
+    }
+    if (typeof window.createDolphinCore === "function") {
+      return window.createDolphinCore;
+    }
+    if (typeof window.Module === "function") {
+      return window.Module;
+    }
+    if (window.Module && typeof window.Module === "object") {
+      return async () => window.Module;
     }
 
     throw new Error("Dolphin bundle did not expose an Emscripten factory");
@@ -134,18 +142,42 @@ export class DolphinCoreAdapter {
       // Directory may already exist.
     }
 
-    this.module.FS.writeFile(path, data);
-
-    const mounted = this.api.mountDisc(path);
+    // The disc lives in MEMFS, so a file nobody unlinks holds its full size in
+    // memory (about 1.4 GB for a GameCube image) until the page is closed.
+    let mounted = false;
+    try {
+      this.module.FS.writeFile(path, data);
+      mounted = Boolean(this.api.mountDisc(path));
+    } finally {
+      if (!mounted) {
+        this.unlinkDisc(path);
+      }
+    }
     if (!mounted) {
       throw new Error("Dolphin core rejected the selected disc");
     }
+
+    if (this.discPath && this.discPath !== path) {
+      this.unlinkDisc(this.discPath);
+    }
+    this.discPath = path;
 
     return {
       path,
       gameId: this.api.getGameId(),
       title: this.api.getGameTitle()
     };
+  }
+
+  unlinkDisc(path) {
+    try {
+      this.module.FS.unlink(path);
+    } catch {
+      // The write may have failed before the file existed.
+    }
+    if (this.discPath === path) {
+      this.discPath = null;
+    }
   }
 
   setInputMask(mask) {
@@ -179,10 +211,24 @@ export class DolphinCoreAdapter {
   }
 
   saveState(slot) {
-    this.api?.saveState(slot);
+    const saved = Boolean(this.api?.saveState(slot));
+    if (!saved) {
+      this.reportSlotUnavailable("Save", slot);
+    }
+    return saved;
   }
 
   loadState(slot) {
-    this.api?.loadState(slot);
+    const loaded = Boolean(this.api?.loadState(slot));
+    if (!loaded) {
+      this.reportSlotUnavailable("Load", slot);
+    }
+    return loaded;
+  }
+
+  // The host writes "... slot N requested" as soon as the call returns, so the
+  // failure has to be reported after that, as the upstream worker adapter does.
+  reportSlotUnavailable(action, slot) {
+    queueMicrotask(() => this.onStatus(`${action} slot ${slot} unavailable`));
   }
 }
