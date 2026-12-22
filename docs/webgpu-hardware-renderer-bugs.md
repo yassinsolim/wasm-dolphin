@@ -592,12 +592,46 @@ Verdict `black` for the whole window. Lower confidence than the others: the
 software run was on a different scene at the 45s mark, so this may be an FMV
 rather than a defect. Confirm against an earlier checkpoint before chasing it.
 
+### 6. Solid green picture from deferred XFB copies — FIXED (patch 0068)
+
+**Paper Mario: The Thousand-Year Door** (PAL, G8MP01) showed solid green
+through its boot logos and storybook intro on `video=wgpu`, then recovered at
+the title screen. The software path was correct throughout.
+
+The defect is in the pinned upstream Dolphin source, not in the WebGPU backend.
+When `TextureCacheBase::FlushEFBCopy` completes a deferred XFB copy, it rehashes
+every other copy that overlaps the memory it just wrote. It stored each of those
+hashes on the entry being flushed instead of on the overlapping entry. TTYD
+keeps a 568-row and a 530-row XFB copy at the same address, so the good 530-row
+copy ended up with the hash of the 568-row range. `GetXFBFromCache` then
+rejected it and rebuilt the picture from guest RAM. WebGPU does not write EFB
+copies back to guest RAM, so that memory is zero, and zero YUV decodes to
+`rgb(0, 135, 0)`.
+
+Any title that keeps overlapping XFB copies of different heights can hit this.
+
+Measured on an RTX 5080 (Windows 11, headed Chrome 159, 60 s per run): the core
+without the fix showed solid green in 8 of 8 runs, 26 of 56 screenshots. With
+the fix it was 0 of 8 runs, 0 of 56 screenshots.
+
+The same commit stops decoding guest XFB memory once WebGPU owns the canvas
+(patch 0069). Median decode time went from 1.2 ms to 0 ms per frame. That did
+not produce a measurable FPS gain: +0.96% paired mean, SD 13.23, SE 4.68, n = 8.
+See [the measurements](perf-results/wgpu-green-xfb-and-decode-2026-12-22.md) for
+every run, the exact URLs, the core hashes and the limits.
+
+Not covered by this fix: the web core embeds only `Data/Sys/Wii`, so Dolphin's
+per-game `GameSettings` INIs are not applied. TTYD's INI asks for
+`DeferEFBCopies = False` and `EFBToTextureEnable = False`, and neither takes
+effect here.
+
 ## Not bugs
 
 Recorded so they are not re-investigated:
 
 - **Naruto and Paper Mario** end their window on a blank frame on *both* paths.
   They are mid-FMV transition at 45s and render correctly at earlier checkpoints.
+  (Paper Mario's green frames before the title screen were a real bug: see 6.)
 - **SoulCalibur 2 Plus** is `static` because it holds an autosave dialog. The
   frame is correct.
 
