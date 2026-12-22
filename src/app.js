@@ -14,6 +14,7 @@ import {
   selectPreferredGamepad,
   updatePressedSet
 } from "./input.js";
+import { readStored, writeStored } from "./preferences.js";
 import {
   buildPlayablePresetHref,
   buildSettingsHref,
@@ -467,8 +468,8 @@ function wireSettings() {
 }
 
 function wireDiagnostics() {
-  const debugOpen = localStorage.getItem(DEBUG_PREF_KEY) === "1";
-  const osdVisible = localStorage.getItem(OSD_PREF_KEY) !== "0";
+  const debugOpen = readStored(DEBUG_PREF_KEY) === "1";
+  const osdVisible = readStored(OSD_PREF_KEY) !== "0";
 
   setDebugOpen(debugOpen);
   setOverlayVisible(osdVisible);
@@ -527,7 +528,7 @@ function setDebugOpen(open) {
   elements.debugToggle.setAttribute("aria-expanded", String(open));
   elements.debugToggle.classList.toggle("active", open);
   elements.debugToggle.textContent = open ? "DBG on" : "DBG";
-  localStorage.setItem(DEBUG_PREF_KEY, open ? "1" : "0");
+  writeStored(DEBUG_PREF_KEY, open ? "1" : "0");
   if (open && lastFrameInfo) {
     updateDebugMetrics(lastFrameInfo);
   }
@@ -587,7 +588,7 @@ function setOverlayVisible(visible) {
   elements.overlayToggle.setAttribute("aria-pressed", String(visible));
   elements.overlayToggle.classList.toggle("active", visible);
   elements.overlayToggle.textContent = visible ? "FPS on" : "FPS";
-  localStorage.setItem(OSD_PREF_KEY, visible ? "1" : "0");
+  writeStored(OSD_PREF_KEY, visible ? "1" : "0");
 }
 
 
@@ -613,9 +614,6 @@ function setTransportGlyph(button, glyph, label, tip) {
 // Hide the entire side panel, not just the settings block. The game identity
 // it used to carry now lives on the LCD strip in the bezel, so nothing is lost
 // when it is hidden and the screen gets the width back.
-//
-// localStorage can throw (private windows, blocked site data) and must never
-// stop the page loading, hence the guards at both ends.
 function wirePanelToggle() {
   const toggle = elements.panelToggle;
   const panel = elements.controlPanel;
@@ -627,13 +625,12 @@ function wirePanelToggle() {
     toggle.setAttribute("aria-label", open ? "Hide side panel" : "Show side panel");
     toggle.classList.toggle("active", open);
   };
-  let open = true;
-  try { open = localStorage.getItem("wasmDolphinPanelOpen") !== "0"; } catch {}
+  let open = readStored("wasmDolphinPanelOpen") !== "0";
   apply(open);
   toggle.addEventListener("click", () => {
     open = !open;
     apply(open);
-    try { localStorage.setItem("wasmDolphinPanelOpen", open ? "1" : "0"); } catch {}
+    writeStored("wasmDolphinPanelOpen", open ? "1" : "0");
   });
 }
 
@@ -677,13 +674,12 @@ function wireAspectSelect() {
     root.style.setProperty("--aspect-w", String(Number(w) || 4));
     root.style.setProperty("--aspect-h", String(Number(h) || 3));
   };
-  let saved = null;
-  try { saved = localStorage.getItem("wasmDolphinAspect"); } catch {}
+  const saved = readStored("wasmDolphinAspect");
   if (saved && [...select.options].some((o) => o.value === saved)) select.value = saved;
   apply(select.value);
   select.addEventListener("change", () => {
     apply(select.value);
-    try { localStorage.setItem("wasmDolphinAspect", select.value); } catch {}
+    writeStored("wasmDolphinAspect", select.value);
   });
 }
 
