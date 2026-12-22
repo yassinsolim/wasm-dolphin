@@ -468,7 +468,7 @@ export function createWgpuResourceGenerationTracker({
 
   function applyCommittedEntry(key, entry) {
     const previous = registry.get(key);
-    if (previous?.alive !== entry.alive) liveResourceCount += entry.alive ? 1 : -1;
+    if (Boolean(previous?.alive) !== entry.alive) liveResourceCount += entry.alive ? 1 : -1;
     registry.set(key, entry);
   }
 

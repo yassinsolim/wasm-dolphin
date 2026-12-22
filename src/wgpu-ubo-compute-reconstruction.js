@@ -334,6 +334,8 @@ export function createWgpuUboComputeReconstruction({
     return Promise.all(remapBatchSlots(batch)).then(
       () => true,
       (error) => {
+        // reset() destroys retired slots, which rejects their pending maps.
+        if (batch.generation !== generation) return false;
         metrics.remapFailures += 1;
         invalidate(`rejected-batch-remap-failed:${errorText(error)}`);
         return false;

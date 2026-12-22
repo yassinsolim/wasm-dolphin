@@ -68,7 +68,7 @@ export class UpstreamMainThreadAdapter {
     this.visualFrameHash = 0;
     this.visualSampleSource = "none";
     this.oglGlError = 0;
-    this.lastOglSwapCount = 0;
+    this.visualChangeWindow = null;
     this.coreTicks = 0;
     this.coreTicksPerSecond = 486000000;
     this.ppcPc = 0;
@@ -415,12 +415,17 @@ export class UpstreamMainThreadAdapter {
     // as the authoritative OGL frame-change signal here too.
     const oglStats = parseOglSwapStats(this.ppcWasmHelperStats);
     if (oglStats.swap > 0) {
-      if (this.lastOglSwapCount > 0 && oglStats.swap > this.lastOglSwapCount) {
-        this.visualChangeFps = oglStats.swap - this.lastOglSwapCount;
+      const now = performance.now();
+      const window = this.visualChangeWindow;
+      if (!window || oglStats.swap < window.swap) {
+        this.visualChangeWindow = { swap: oglStats.swap, time: now };
+      } else if (now - window.time >= 500) {
+        this.visualChangeFps = Math.round(((oglStats.swap - window.swap) * 1000) / (now - window.time));
+        window.swap = oglStats.swap;
+        window.time = now;
       }
       this.visualFrameHash = oglStats.swap;
       this.visualSampleSource = "ogl-swap";
-      this.lastOglSwapCount = oglStats.swap;
     } else {
       this.visualFrameHash = parseVideoFrameHash(this.ppcWasmHelperStats);
       this.visualSampleSource = "xfb-hash";
