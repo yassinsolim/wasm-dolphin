@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import { createHash } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -572,8 +573,9 @@ async function main(argv) {
   if (!result.ok) process.exitCode = 1;
 }
 
+// Node resolves links in import.meta.url but not in argv[1].
 const invokedAsScript = process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
 if (invokedAsScript) {
   await main(process.argv.slice(2)).catch((error) => {
     console.error(`[wgpu-scheduling-validator] ${error.stack || error.message}`);

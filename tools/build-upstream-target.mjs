@@ -20,6 +20,9 @@ const result = spawnSync(
   { encoding: "utf8", stdio: "inherit" }
 );
 
+if (result.error) {
+  console.error(`Could not run ${toolchain.paths.cmake}: ${result.error.message}`);
+}
 if (result.error || result.status !== 0) {
   process.exit(result.status || 1);
 }

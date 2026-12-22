@@ -58,7 +58,7 @@ export function readSettingsFromSearch(search) {
 
   return {
     core: normalizeChoice("core", params.get("core") || DEFAULT_SETTINGS.core),
-    video: normalizeChoice("video", params.get("video") || "software"),
+    video: normalizeChoice("video", normalizeVideo(params.get("video"))),
     cpu: normalizeChoice("cpu", params.get("cpu") || DEFAULT_SETTINGS.cpu),
     speed: normalizeChoice("speed", normalizeSpeed(params.get("speed"))),
     present: normalizeChoice("present", normalizePresentationScale(params.get("present"))),
@@ -77,6 +77,18 @@ export function readSettingsFromSearch(search) {
 export function buildSettingsHref(href, settings) {
   const url = new URL(href);
   const nextSettings = normalizeSettings(settings);
+  const previous = readSettingsFromSearch(url.search);
+  const sameVideo = previous.video === nextSettings.video;
+
+  // For these three the host does not treat a missing param as the default
+  // shown in the panel: a missing `video` lets a game profile pick the renderer,
+  // `pacing` falls back per renderer, and OGL leaves the WASM JIT off. Keep an
+  // explicit choice in the URL even when it equals the panel default.
+  const keepVideo = url.searchParams.has("video");
+  const keepPacing = nextSettings.video !== "software" &&
+    (previous.pacing !== nextSettings.pacing || (sameVideo && url.searchParams.has("pacing")));
+  const keepJit = nextSettings.video === "ogl" &&
+    (previous.wasmjit !== nextSettings.wasmjit || (sameVideo && url.searchParams.has("wasmjit")));
 
   // Renderer probes replace the selected visible executor with diagnostic
   // sinks. Applying settings must return to the visible renderer, including
@@ -84,14 +96,14 @@ export function buildSettingsHref(href, settings) {
   url.searchParams.delete("wgpurenderprobe");
 
   writeSetting(url.searchParams, "core", nextSettings.core, DEFAULT_SETTINGS.core);
-  writeSetting(url.searchParams, "video", nextSettings.video, DEFAULT_SETTINGS.video);
+  writeSetting(url.searchParams, "video", nextSettings.video, keepVideo ? null : DEFAULT_SETTINGS.video);
   writeSetting(url.searchParams, "cpu", nextSettings.cpu, DEFAULT_SETTINGS.cpu);
   writeSetting(url.searchParams, "speed", nextSettings.speed, DEFAULT_SETTINGS.speed);
   writeSetting(url.searchParams, "present", nextSettings.present, DEFAULT_SETTINGS.present);
   writeSetting(url.searchParams, "presenter", nextSettings.presenter, DEFAULT_SETTINGS.presenter);
-  writeSetting(url.searchParams, "pacing", nextSettings.pacing, DEFAULT_SETTINGS.pacing);
+  writeSetting(url.searchParams, "pacing", nextSettings.pacing, keepPacing ? null : DEFAULT_SETTINGS.pacing);
   writeSetting(url.searchParams, "oglproxy", nextSettings.oglproxy, DEFAULT_SETTINGS.oglproxy);
-  writeSetting(url.searchParams, "wasmjit", nextSettings.wasmjit, DEFAULT_SETTINGS.wasmjit);
+  writeSetting(url.searchParams, "wasmjit", nextSettings.wasmjit, keepJit ? null : DEFAULT_SETTINGS.wasmjit);
   writeSetting(url.searchParams, "jittier", nextSettings.jittier, DEFAULT_SETTINGS.jittier);
   writeSetting(url.searchParams, "forcejit", nextSettings.forcejit, DEFAULT_SETTINGS.forcejit);
   writeSetting(url.searchParams, "queue", nextSettings.queue, DEFAULT_SETTINGS.queue);
@@ -108,7 +120,11 @@ export function buildSettingsHref(href, settings) {
 }
 
 export function buildPlayablePresetHref(href) {
-  const url = new URL(buildSettingsHref(href, PLAYABLE_PRESET));
+  const url = new URL(href);
+  // The preset is the host's own defaults, not a choice carried over from the
+  // current URL.
+  for (const key of ["video", "pacing", "wasmjit"]) url.searchParams.delete(key);
+  url.href = buildSettingsHref(url.href, PLAYABLE_PRESET);
   url.searchParams.set("jitwarmup", PLAYABLE_PRESET.jitwarmup);
   url.searchParams.set("oc", PLAYABLE_PRESET.oc);
   return url.href;
@@ -146,16 +162,26 @@ function normalizeChoice(key, value) {
   return CHOICE_SETS[key].has(text) ? text : DEFAULT_SETTINGS[key];
 }
 
+// The host accepts more spellings than the panel offers. Map each to the option
+// that means the same, or Apply would silently reset it.
+function normalizeVideo(value) {
+  if (value === "webgpu-real" || value === "webgpu2") {
+    return "wgpu";
+  }
+
+  return value || DEFAULT_SETTINGS.video;
+}
+
 function normalizeSpeed(value) {
-  if (value === "unlimited") {
-    return value;
+  if (value === "unlimited" || value === "0") {
+    return "unlimited";
   }
 
   return value || "1";
 }
 
 function normalizePresentationScale(value) {
-  if (value === "half") {
+  if (value === "half" || value === "0.5") {
     return "half";
   }
 
@@ -185,6 +211,10 @@ function normalizeOglProxy(value) {
 
   if (value === "bridge") {
     return "readback";
+  }
+
+  if (value === "compat") {
+    return "proxy";
   }
 
   return value || DEFAULT_SETTINGS.oglproxy;

@@ -55,7 +55,8 @@ function normalizedFileBytes(path, hashMode = "raw") {
     return bytes;
   }
   invariant(hashMode === "lf-normalized", `Unsupported file hash mode: ${hashMode}`);
-  return Buffer.from(bytes.toString("utf8").replaceAll("\r\n", "\n"));
+  // latin1 maps every byte to itself; utf8 would hash all invalid bytes as U+FFFD.
+  return Buffer.from(bytes.toString("latin1").replaceAll("\r\n", "\n"), "latin1");
 }
 
 export function fileRecord(path, root = process.cwd(), hashMode = "raw") {
@@ -1044,7 +1045,9 @@ export function verifyCoreAbiManifest(root = process.cwd(), manifestPath = CORE_
   for (const artifact of manifest.artifacts) {
     verifyFileRecord(root, artifact, `core artifact ${artifact.path}`);
   }
-  for (const source of manifest.contractSources ?? []) {
+  invariant(Array.isArray(manifest.contractSources) && manifest.contractSources.length > 0,
+    "Core ABI manifest must list its contract sources");
+  for (const source of manifest.contractSources) {
     verifyFileRecord(root, source, `ABI source ${source.path}`);
   }
 
@@ -1066,7 +1069,7 @@ export function verifyCoreAbiManifest(root = process.cwd(), manifestPath = CORE_
     .filter((entry) => entry.cwd === ".")
     .map((entry) => readFileSync(resolve(root, entry.path), "utf8"))
     .join("\n");
-  const contractSourceText = (manifest.contractSources ?? [])
+  const contractSourceText = manifest.contractSources
     .map((source) => readFileSync(resolve(root, source.path), "utf8"))
     .join("\n");
   for (const name of sourceOnlyExports) {

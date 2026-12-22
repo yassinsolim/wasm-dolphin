@@ -9,6 +9,7 @@
 
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { createWriteStream, existsSync } from "node:fs";
+import { numericOption, optionValue } from "./harness-options.mjs";
 import { reapStaleBrowsers } from "./reap-stale-browsers.mjs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -29,9 +30,15 @@ const args = parseArgs(process.argv.slice(2));
 const baseUrl = args.baseUrl || process.env.BASE_URL || "http://127.0.0.1:8082/";
 const romPath = args.rom || process.env.ROM ||
   "F:/Games/GameCube/Super Smash Bros. Melee (USA) (En,Ja) (v1.02).iso";
-const durationSeconds = args.duration ?? Number(process.env.DURATION || 360);
-const sampleMs = args.sampleMs ?? Number(process.env.SAMPLE_MS || 1000);
-const screenshotEverySeconds = args.shotEvery ?? Number(process.env.SHOT_EVERY || 4);
+const durationSeconds = numericOption("--duration/DURATION", {
+  cli: args.duration, env: process.env.DURATION, fallback: 360, above: 0,
+});
+const sampleMs = numericOption("--sample-ms/SAMPLE_MS", {
+  cli: args.sampleMs, env: process.env.SAMPLE_MS, fallback: 1000, above: 0,
+});
+const screenshotEverySeconds = numericOption("--shot-every/SHOT_EVERY", {
+  cli: args.shotEvery, env: process.env.SHOT_EVERY, fallback: 4, min: 0,
+});
 const captureScreenshots = process.env.CAPTURE_SCREENSHOTS !== "0";
 const showDebugPanel = process.env.SHOW_DEBUG_PANEL === "1";
 const audioMode = String(process.env.AUDIO_MODE || "audible").trim().toLowerCase();
@@ -119,21 +126,26 @@ const saveStateUrl = process.env.SAVE_STATE_URL || "";
 // the browser loads; SAVE_STATE_PATH lets the harness record the exact bytes
 // without assuming how the development server maps URLs to disk.
 const saveStatePath = process.env.SAVE_STATE_PATH || "";
-const saveStateAt = Number(process.env.SAVE_STATE_AT || 30);
+const saveStateAt = numericOption("SAVE_STATE_AT", {
+  env: process.env.SAVE_STATE_AT, fallback: 30,
+});
 const sceneLabel = process.env.SCENE_LABEL || "";
 let saveStateDone = false;
 let saveStateLoadResult = null;
 // Capture a version-matched state at SAVE_STATE_CAPTURE_AT (write the
 // .sav into outDir for reuse), then reload it from the worker FS at
 // SAVE_STATE_RELOAD_AT to prove a deterministic round-trip.
-const ssCaptureAt = Number(process.env.SAVE_STATE_CAPTURE_AT || 0);
-const ssReloadAt = Number(process.env.SAVE_STATE_RELOAD_AT || 0);
+const ssCaptureAt = numericOption("SAVE_STATE_CAPTURE_AT", {
+  env: process.env.SAVE_STATE_CAPTURE_AT, fallback: 0, min: 0,
+});
+const ssReloadAt = numericOption("SAVE_STATE_RELOAD_AT", {
+  env: process.env.SAVE_STATE_RELOAD_AT, fallback: 0, min: 0,
+});
 let ssCaptureDone = false;
 let ssReloadDone = false;
 
 const { chromium, firefox } = await importPlaywright();
 const browserName = (process.env.BROWSER || "chromium").toLowerCase();
-const browserEngine = browserName === "firefox" ? firefox : chromium;
 await mkdir(outDir, { recursive: true });
 console.log(`[menu-progress] outDir=${outDir} duration=${durationSeconds}s headed=${headed}`);
 
@@ -277,6 +289,9 @@ const persistUserDataDir = process.env.PROBE_PERSIST_DIR || null;
 const persistBrowserData = persistUserDataDir
   ? path.resolve(persistUserDataDir)
   : null;
+if (persistBrowserData && browserName === "firefox") {
+  throw new Error("PROBE_PERSIST_DIR opens a Chromium profile; it cannot be used with BROWSER=firefox");
+}
 
 // BROWSER_ARGS appends space-separated Chromium flags. Needed to reach the GPU
 // at all on some hosts: on a headless Linux box with an NVIDIA card,
@@ -295,45 +310,48 @@ const chromiumLaunchArgs = [
 ];
 
 reapStaleBrowsers();
-const browser = persistBrowserData
-  ? await chromium.launchPersistentContext(persistBrowserData, {
-      channel: process.env.BROWSER_CHANNEL || "chrome",
+// Both attempts pass the same flags: a retry without them would measure a
+// browser with another GPU backend and autoplay policy.
+let browserChannel = browserName === "firefox" ? null : process.env.BROWSER_CHANNEL || "chrome";
+const launchChromium = async (launch) => {
+  const options = { headless: !headed, args: chromiumLaunchArgs };
+  try {
+    return await launch({ ...options, channel: browserChannel });
+  } catch (error) {
+    console.warn(`Failed ${browserChannel} channel; falling back to bundled chromium: ${error.message}`);
+    // The run metadata has to name the browser that produced the numbers.
+    browserChannel = null;
+    return launch(options);
+  }
+};
+const browser = browserName === "firefox"
+  ? await firefox.launch({
       headless: !headed,
-      args: chromiumLaunchArgs
-    }).catch(async (error) => {
-      console.warn(`Failed persistent context; falling back to bundled chromium: ${error.message}`);
-      return chromium.launchPersistentContext(persistBrowserData, { headless: !headed });
+      firefoxUserPrefs: {
+        // Mirror what serve.mjs gives us — Firefox needs explicit COOP/COEP
+        // and SharedArrayBuffer enabled for the pthread WASM core.
+        "dom.postMessage.sharedArrayBuffer.withCOOP_COEP": true,
+        "javascript.options.shared_memory": true,
+        // Enable WebGL2 (default on, but explicit so we don't fight the user).
+        "webgl.force-enabled": true
+      }
     })
-  : await (browserName === "firefox"
-      ? firefox.launch({
-          headless: !headed,
-          firefoxUserPrefs: {
-            // Mirror what serve.mjs gives us — Firefox needs explicit COOP/COEP
-            // and SharedArrayBuffer enabled for the pthread WASM core.
-            "dom.postMessage.sharedArrayBuffer.withCOOP_COEP": true,
-            "javascript.options.shared_memory": true,
-            // Enable WebGL2 (default on, but explicit so we don't fight the user).
-            "webgl.force-enabled": true
-          }
-        })
-      : chromium.launch({
-          channel: process.env.BROWSER_CHANNEL || "chrome",
-          headless: !headed,
-          args: chromiumLaunchArgs
-        })).catch(async (error) => {
-      console.warn(`Failed ${browserName} channel; falling back to bundled chromium: ${error.message}`);
-      return chromium.launch({ headless: !headed });
-    });
+  : await launchChromium((options) => persistBrowserData
+      ? chromium.launchPersistentContext(persistBrowserData, options)
+      : chromium.launch(options));
 
 const browserVersion =
   (typeof browser.version === "function" ? browser.version() : browser.browser?.()?.version?.()) || null;
-const browserExecutable =
-  typeof browserEngine.executablePath === "function" ? browserEngine.executablePath() : null;
+// executablePath() is always Playwright's bundled build, so it is only true
+// for a run that used no installed channel.
+const browserExecutable = browserChannel
+  ? null
+  : (browserName === "firefox" ? firefox : chromium).executablePath();
 const runMetadata = await collectRunMetadata({
   root,
   url: url.href,
   browserName,
-  browserChannel: process.env.BROWSER_CHANNEL || (browserName === "chromium" ? "chrome" : null),
+  browserChannel,
   browserVersion,
   browserExecutable,
   headed,
@@ -764,31 +782,25 @@ try {
       ssCaptureDone = true;
       console.log(`[menu-progress] capturing save state at t=${elapsed.toFixed(1)}…`);
       await capture(page, `pre-savestate-t${Math.round(elapsed)}.png`);
-      try {
-        const r = await page.evaluate(() => window.__saveStateFile());
-        if (r && r.saved && r.b64) {
-          const buf = Buffer.from(r.b64, "base64");
-          const outPath = path.join(outDir, "core-native-state.sav");
-          await writeFile(outPath, buf);
-          console.log(`[menu-progress] saved state -> ${outPath} (${buf.length} B, rc ok)`);
-        } else {
-          console.log(`[menu-progress] saveStateFile failed: ${JSON.stringify(r)}`);
-        }
-      } catch (e) {
-        console.log(`[menu-progress] saveStateFile threw: ${e?.message || e}`);
+      const r = await page.evaluate(() => window.__saveStateFile());
+      if (!r?.saved || !r.b64) {
+        throw new Error(`Save-state capture failed: ${r?.error || JSON.stringify(r)}`);
       }
+      const buf = Buffer.from(r.b64, "base64");
+      const outPath = path.join(outDir, "core-native-state.sav");
+      await writeFile(outPath, buf);
+      console.log(`[menu-progress] saved state -> ${outPath} (${buf.length} B, rc ok)`);
     }
 
     if (ssReloadAt > 0 && !ssReloadDone && elapsed >= ssReloadAt) {
       ssReloadDone = true;
       console.log(`[menu-progress] reloading captured state (FS) at t=${elapsed.toFixed(1)}…`);
       await capture(page, `pre-reload-t${Math.round(elapsed)}.png`);
-      try {
-        const r = await page.evaluate(() => window.__loadStateFileFs("/savestate_out.sav"));
-        console.log(`[menu-progress] loadStateFileFs -> ${JSON.stringify(r)}`);
-      } catch (e) {
-        console.log(`[menu-progress] loadStateFileFs threw: ${e?.message || e}`);
+      const r = await page.evaluate(() => window.__loadStateFileFs("/savestate_out.sav"));
+      if (!r?.loaded) {
+        throw new Error(`Save-state reload failed: ${r?.error || JSON.stringify(r)}`);
       }
+      console.log(`[menu-progress] loadStateFileFs -> ${JSON.stringify(r)}`);
       await page.waitForTimeout(1500);
       await capture(page, `savestate-reloaded-t${Math.round(elapsed)}.png`);
     }
@@ -831,6 +843,19 @@ try {
   }
 
   await capture(page, "zz-final.png");
+
+  // A state step scheduled past the end of the run never happened, so the
+  // samples do not show the scene they are labelled with.
+  const missedStateSteps = [
+    saveStateUrl && !saveStateDone && `SAVE_STATE_AT=${saveStateAt}`,
+    ssCaptureAt > 0 && !ssCaptureDone && `SAVE_STATE_CAPTURE_AT=${ssCaptureAt}`,
+    ssReloadAt > 0 && !ssReloadDone && `SAVE_STATE_RELOAD_AT=${ssReloadAt}`,
+  ].filter(Boolean);
+  if (missedStateSteps.length > 0) {
+    throw new Error(
+      `The ${durationSeconds}s run ended before these steps: ${missedStateSteps.join(", ")}`
+    );
+  }
 } catch (error) {
   probeError = error;
   consoleLines.push(`[probe-error] ${error.stack || error.message}`);
@@ -1254,13 +1279,18 @@ function computeRenderingHealth(samples, hashes, overall, smoothness, audio, loa
   // 3. Drop rate stays low. Each "drop" is a paint interval > 24 ms (one
   //    full 60 Hz frame late). 5% is the loose cutoff; user-perceived
   //    "smooth" needs to stay near 2-3%.
+  // Without one timed frame there is no evidence of smoothness: "0% dropped,
+  // 0 ms gap" would read as a perfect run.
+  const hasFrameTiming = (smoothness?.lifetimeFrameCount ?? 0) > 0;
   const dropRate = smoothness?.dropRatePercent ?? 0;
   checks.push({
     name: "drop-rate",
-    passed: dropRate <= 5,
+    passed: hasFrameTiming && dropRate <= 5,
     value: dropRate,
     threshold: 5,
-    detail: "% of paint intervals > 24 ms (long-frame threshold)",
+    detail: hasFrameTiming
+      ? "% of paint intervals > 24 ms (long-frame threshold)"
+      : "no presented frames were timed",
   });
 
   // 4. Worst single paint gap. The user-reported 2 s freezes are caught
@@ -1286,15 +1316,21 @@ function computeRenderingHealth(samples, hashes, overall, smoothness, audio, loa
   // The asserting check: post-boot stalls. Threshold 500 ms = "no single
   // freeze longer than a coin flip". The user-reported 2 s in-game
   // freeze would fail this check.
-  const runtimeMaxGap = maxGapInBoot ? 0 : maxGap;
+  //
+  // The worker keeps only the single worst gap. When that one fell in boot, it
+  // hides every shorter stall after it, so use what the samples show instead.
+  const runtimeMaxGap = maxGapInBoot ? sampledRuntimeMaxGapMs(samples) : maxGap;
   checks.push({
     name: "runtime-max-gap",
-    passed: runtimeMaxGap <= 500,
+    passed: hasFrameTiming && runtimeMaxGap <= 500,
     value: runtimeMaxGap,
     threshold: 500,
-    detail: maxGapInBoot
-      ? `ms — no post-boot stall (worst gap was at t=${(maxGapAtMs / 1000).toFixed(1)}s in boot)`
-      : `ms — worst gap post-boot at t=${(maxGapAtMs / 1000).toFixed(1)}s`,
+    detail: !hasFrameTiming
+      ? "no presented frames were timed"
+      : maxGapInBoot
+        ? "ms — worst post-boot gap visible in the samples " +
+          `(the run's worst gap was at t=${(maxGapAtMs / 1000).toFixed(1)}s in boot)`
+        : `ms — worst gap post-boot at t=${(maxGapAtMs / 1000).toFixed(1)}s`,
   });
 
   // 5. 60 Hz target hit rate. With p99 of intervals in <20 ms band, the
@@ -1437,6 +1473,28 @@ function computeRenderingHealth(samples, hashes, overall, smoothness, audio, loa
     failedChecks: failed.map((c) => c.name),
     checks,
   };
+}
+
+// Worst post-boot paint gap that the once-per-sample readings can show. The
+// worker's 500 ms window maximum catches a stall when a sample lands in the
+// window that recorded it; a presented-frame count that does not move catches
+// any stall spanning two samples. A stall that falls between both is missed.
+function sampledRuntimeMaxGapMs(samples) {
+  const runtime = samples.filter((sample) => sample.elapsedSeconds >= 5);
+  let worst = 0;
+  let stalledSince = null;
+  runtime.forEach((sample, index) => {
+    worst = Math.max(worst, Number(sample.presentationMaxIntervalMs) || 0);
+    const previous = runtime[index - 1];
+    const frames = Number(sample.presentationLifetimeFrameCount) || 0;
+    if (!previous || frames === 0 || frames !== previous.presentationLifetimeFrameCount) {
+      stalledSince = null;
+      return;
+    }
+    stalledSince ??= previous.elapsedSeconds;
+    worst = Math.max(worst, (sample.elapsedSeconds - stalledSince) * 1000);
+  });
+  return Number(worst.toFixed(1));
 }
 
 // Compile the lifetime smoothness picture across the run. Uses the
@@ -1629,7 +1687,7 @@ async function readSample(page, elapsedSeconds) {
         hash ^= bytes[index + 2]; hash = Math.imul(hash, 16777619);
       }
       // Bucket the hash to ignore tiny variations.
-      visibleHash = (hash >>> 0) & 0xfffffff0;
+      visibleHash = (hash & 0xfffffff0) >>> 0;
     } catch (e) { visibleError = e.message || String(e); }
     // Structured worker stats (set by app.js's handleFrame). Reading via
     // window is cheaper than DOM scraping and preserves numeric fields
@@ -2514,12 +2572,12 @@ function parseArgs(argv) {
   const out = { headed: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === "--rom") out.rom = argv[++i];
-    else if (a === "--duration") out.duration = Number(argv[++i]);
-    else if (a === "--sample-ms") out.sampleMs = Number(argv[++i]);
-    else if (a === "--shot-every") out.shotEvery = Number(argv[++i]);
-    else if (a === "--base-url") out.baseUrl = argv[++i];
-    else if (a === "--out-dir") out.outDir = argv[++i];
+    if (a === "--rom") out.rom = optionValue(argv, i++);
+    else if (a === "--duration") out.duration = optionValue(argv, i++);
+    else if (a === "--sample-ms") out.sampleMs = optionValue(argv, i++);
+    else if (a === "--shot-every") out.shotEvery = optionValue(argv, i++);
+    else if (a === "--base-url") out.baseUrl = optionValue(argv, i++);
+    else if (a === "--out-dir") out.outDir = optionValue(argv, i++);
     else if (a === "--headed") out.headed = true;
     else throw new Error(`Unknown arg: ${a}`);
   }
