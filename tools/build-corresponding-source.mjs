@@ -13,7 +13,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { loadSourceLock, verifyDolphinProvenance } from "./dolphin-provenance.mjs";
@@ -39,11 +39,26 @@ function run(command, args, options = {}) {
   return execFileSync(command, args, { cwd: root, encoding: "utf8", ...options });
 }
 
-// GNU tar and the bsdtar that ships with Windows both have to work here, so
-// this avoids --transform (GNU only) by entering vendor/ for the dolphin tree.
-export function writeSourceArchive({ sourceRoot, stagingDir, archive, tar = "tar" }) {
+// The bsdtar in Windows crashes on file names outside the Basic Multilingual
+// Plane, and SFML ships one. Prefer the GNU tar that comes with Git.
+function findTar() {
+  if (process.platform !== "win32") return "tar";
+  const gitTar = resolve(run("git", ["--exec-path"]).trim(), "../../../usr/bin/tar.exe");
+  return existsSync(gitTar) ? gitTar : "tar";
+}
+
+// GNU tar and bsdtar both have to work here, so this avoids --transform (GNU
+// only) by entering vendor/ for the dolphin tree.
+export function writeSourceArchive({ sourceRoot, stagingDir, archive }) {
   const posix = (value) => value.split("\\").join("/");
+  const tar = findTar();
   const gnuTar = run(tar, ["--version"]).includes("GNU tar");
+  // Git's tar runs the gzip beside it, which is not always on PATH.
+  const env = { ...process.env };
+  if (tar !== "tar") {
+    const pathKey = Object.keys(env).find((key) => key.toUpperCase() === "PATH") ?? "PATH";
+    env[pathKey] = [dirname(tar), env[pathKey]].join(delimiter);
+  }
   run(tar, [
     "--create",
     "--gzip",
@@ -57,7 +72,7 @@ export function writeSourceArchive({ sourceRoot, stagingDir, archive, tar = "tar
     "dolphin",
     "-C", posix(stagingDir),
     "README.md"
-  ], { stdio: ["ignore", "inherit", "pipe"] });
+  ], { env, stdio: ["ignore", "inherit", "pipe"] });
 }
 
 function readableSize(bytes) {

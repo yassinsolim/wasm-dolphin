@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 
 import * as correspondingSource from "../tools/build-corresponding-source.mjs";
 import { compareCoreBuildInfo } from "../tools/compare-core-builds.mjs";
@@ -30,7 +31,7 @@ function writeFiles(directory, files) {
   }
 }
 
-test("the source archive is written by the installed tar without git data or cargo output", (t) => {
+test("the source archive is complete and leaves out git data and cargo output", (t) => {
   const directory = temporaryDirectory(t);
   writeFiles(join(directory, "repo"), {
     LICENSE: "license",
@@ -43,7 +44,8 @@ test("the source archive is written by the installed tar without git data or car
     "tools/naga-spirv-wgsl/target/release/naga.lib": "output",
     "vendor/dolphin/.git/HEAD": "ref",
     "vendor/dolphin/Source/Core/Core.cpp": "core",
-    "vendor/dolphin/Externals/target/kept.h": "kept"
+    "vendor/dolphin/Externals/target/kept.h": "kept",
+    "vendor/dolphin/fonts/tuffy-\u{1F40C}.ttf": "font"
   });
   writeFiles(join(directory, "staging"), { "README.md": "manifest" });
   const archive = join(directory, "source.tar.gz");
@@ -54,8 +56,12 @@ test("the source archive is written by the installed tar without git data or car
     archive
   });
 
+  // tar escapes this name when listing, so look for it in the archive itself.
+  assert.ok(gunzipSync(readFileSync(archive)).includes(Buffer.from("dolphin/fonts/tuffy-\u{1F40C}.ttf")));
   const listed = execFileSync("tar", ["-tzf", "source.tar.gz"], { cwd: directory, encoding: "utf8" })
-    .split(/\r?\n/).filter((name) => name && !name.endsWith("/")).sort();
+    .split(/\r?\n/)
+    .filter((name) => name && !name.endsWith("/") && !name.includes("dolphin/fonts/"))
+    .sort();
   assert.deepEqual(listed, [
     "LICENSE",
     "README.md",
