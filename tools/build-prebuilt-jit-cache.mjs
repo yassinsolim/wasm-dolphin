@@ -23,11 +23,20 @@
 
 import { spawn } from "node:child_process";
 import { rm, mkdir } from "node:fs/promises";
+import { homedir } from "node:os";
 import path from "node:path";
 
 const persistDir = process.env.PROBE_PERSIST_DIR
   ? path.resolve(process.env.PROBE_PERSIST_DIR)
   : path.resolve("build/jit-cache-profile");
+// Step 0 deletes this directory recursively. Refuse one that contains the
+// checkout or the home directory, such as `PROBE_PERSIST_DIR=.`.
+for (const keep of [process.cwd(), homedir()]) {
+  const inside = path.relative(persistDir, keep);
+  if (!inside.startsWith("..") && !path.isAbsolute(inside)) {
+    throw new Error(`Refusing to delete PROBE_PERSIST_DIR=${persistDir}: it contains ${keep}`);
+  }
+}
 const duration = process.env.DURATION || "150";
 const baseUrl = process.env.BASE_URL || "http://127.0.0.1:8081/";
 
