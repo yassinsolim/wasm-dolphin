@@ -1180,8 +1180,8 @@ export function summarizeComparison(configValue, runs) {
       .map((reason) => `${blockId}: ${reason}`));
     invalidReasons.push(...evaluateFixedSceneMeasurementBoundaryEquivalence(blockRuns)
       .map((reason) => `${blockId}: ${reason}`));
-    const valuesA = armA.map((run) => Number(readPath(run, config.primaryMetric)));
-    const valuesB = armB.map((run) => Number(readPath(run, config.primaryMetric)));
+    const valuesA = armA.map((run) => metricNumber(readPath(run, config.primaryMetric)));
+    const valuesB = armB.map((run) => metricNumber(readPath(run, config.primaryMetric)));
     if ([...valuesA, ...valuesB].some((number) => !Number.isFinite(number))) {
       invalidReasons.push(`${blockId}: primary metric ${config.primaryMetric} is missing or non-numeric`);
     }
@@ -1234,8 +1234,8 @@ export function summarizeComparison(configValue, runs) {
         );
       }
       for (const rule of config.overheadGate.semanticWork) {
-        const workA = armA.map((run) => Number(readPath(run, rule.path)));
-        const workB = armB.map((run) => Number(readPath(run, rule.path)));
+        const workA = armA.map((run) => metricNumber(readPath(run, rule.path)));
+        const workB = armB.map((run) => metricNumber(readPath(run, rule.path)));
         const values = [...workA, ...workB];
         const meanWorkA = values.every(Number.isFinite) ? mean(workA) : null;
         const meanWorkB = values.every(Number.isFinite) ? mean(workB) : null;
@@ -1426,7 +1426,7 @@ function relativeSpread(values) {
 }
 
 export function summarizeNumeric(values) {
-  const sorted = (values || []).map(Number).filter(Number.isFinite).sort((a, b) => a - b);
+  const sorted = (values || []).map(metricNumber).filter(Number.isFinite).sort((a, b) => a - b);
   if (!sorted.length) return null;
   return {
     count: sorted.length,
@@ -1437,6 +1437,40 @@ export function summarizeNumeric(values) {
     p99: quantile(sorted, 0.99),
     max: sorted.at(-1),
   };
+}
+
+export function compareToBaseline(results, baselineReport, tolerance, { requireBaseline = false } = {}) {
+  const failures = [];
+  const warnings = [];
+  if (!baselineReport) return { failures, warnings, compared: [] };
+  const baselineByName = new Map((baselineReport.results || []).map((result) => [result.name, result]));
+  const compared = [];
+  for (const result of results) {
+    const base = baselineByName.get(result.name);
+    if (!base) {
+      (requireBaseline ? failures : warnings).push(`${result.name}: missing from baseline`);
+      continue;
+    }
+    const checks = [
+      { key: "minPresentFps", direction: "min" },
+      { key: "minCoreFps", direction: "min" },
+      { key: "minGameSpeed", direction: "min" },
+      { key: "visibleChangedCount", direction: "min" },
+      { key: "maxGapMs", direction: "max" },
+    ];
+    const row = { name: result.name, metrics: {} };
+    for (const { key, direction } of checks) {
+      const before = Number(base.metrics?.[key] || 0);
+      const after = Number(result.metrics?.[key] || 0);
+      const allowed = direction === "min" ? before * (1 - tolerance) : before * (1 + tolerance);
+      row.metrics[key] = { before, after, allowed, direction };
+      if (before > 0 && ((direction === "min" && after < allowed) || (direction === "max" && after > allowed))) {
+        failures.push(`${result.name}: ${key} regressed from ${before} to ${after}`);
+      }
+    }
+    compared.push(row);
+  }
+  return { failures, warnings, compared };
 }
 
 export function summarizeTimedMetricWindows(samples, steadyAfterSeconds) {
@@ -3544,6 +3578,11 @@ function readPath(value, dottedPath) {
   return String(dottedPath)
     .split(".")
     .reduce((current, key) => current?.[key], value);
+}
+
+// Number(null) and Number("") are 0, which would turn a missing metric into data.
+function metricNumber(value) {
+  return value == null || value === "" ? NaN : Number(value);
 }
 
 function mean(values) {

@@ -8,12 +8,14 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { vendorSkip } from "./helpers/vendor-source.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const nativeRoot = join(root, "vendor/dolphin/Source/Core");
 const sourcePath = join(nativeRoot, "VideoBackends/WebGPU/WebGPUGfx.cpp");
-const source = readFileSync(sourcePath, "utf8");
-const header = readFileSync(join(nativeRoot, "VideoBackends/WebGPU/WebGPUGfx.h"), "utf8");
+const source = vendorSkip ? "" : readFileSync(sourcePath, "utf8");
+const header = vendorSkip ? "" :
+  readFileSync(join(nativeRoot, "VideoBackends/WebGPU/WebGPUGfx.h"), "utf8");
 const pinnedClang = join(process.env.USERPROFILE ?? "", "emsdk/upstream/bin/clang++.exe");
 const compiler = process.platform === "win32" ? pinnedClang : "clang++";
 
@@ -177,7 +179,7 @@ int main() {
 }
 
 test("retained native UBO slices survive ring wrap with content caching off or on", {
-  skip: process.platform === "win32" && !existsSync(compiler),
+  skip: vendorSkip || (process.platform === "win32" && !existsSync(compiler)),
 }, (t) => {
   const directory = mkdtempSync(join(tmpdir(), "wgpu-ubo-lifetime-"));
   try {

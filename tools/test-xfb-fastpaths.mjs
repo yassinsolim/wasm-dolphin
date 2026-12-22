@@ -38,12 +38,17 @@ try {
   rmSync(temporary, { recursive: true, force: true });
 }
 
+function quoteShellArg(value) {
+  return `"${String(value).replaceAll('"', '\\"')}"`;
+}
+
 function run(command, args) {
-  const result = spawnSync(command, args, {
-    cwd: root,
-    encoding: "utf8",
-    shell: process.platform === "win32" && /\.(?:bat|cmd)$/i.test(command)
-  });
+  const isWindowsBatch = process.platform === "win32" && /\.(?:bat|cmd)$/i.test(command);
+  const result = spawnSync(
+    isWindowsBatch ? [command, ...args].map(quoteShellArg).join(" ") : command,
+    isWindowsBatch ? [] : args,
+    { cwd: root, encoding: "utf8", shell: isWindowsBatch }
+  );
   if (result.stdout) process.stdout.write(result.stdout);
   if (result.stderr) process.stderr.write(result.stderr);
   if (result.error) throw result.error;

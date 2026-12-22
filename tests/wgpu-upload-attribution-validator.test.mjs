@@ -173,9 +173,11 @@ async function makeFixture(t) {
     sample(second, 1),
   ];
   const summary = {
+    valid: true,
     final: samples.at(-1),
   };
   const manifest = {
+    result: { valid: true },
     benchmark: {
       saveStateAt: 0,
       inputScriptMode: "none",

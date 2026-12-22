@@ -83,14 +83,15 @@ const args = parseArgs(process.argv.slice(2));
 // was neither. Accept a bare name and build the URL here.
 let saveStateUrl = "";
 if (args.saveState) {
-  if (/^[A-Za-z]:[\/]/.test(args.saveState)) {
+  if (/^[A-Za-z]:[\\/]/.test(args.saveState)) {
     throw new Error(
       `--save-state looks like a local path (${args.saveState}). Pass just the ` +
       `served name, e.g. --save-state __mkdd-race.sav (no leading slash: Git ` +
       `Bash rewrites it into a Windows path).`
     );
   }
-  const base = args.baseUrl || "http://127.0.0.1:8082/";
+  // Same resolution as boot-matrix.mjs, which serves the page that fetches it.
+  const base = args.baseUrl || process.env.BASE_URL || "http://127.0.0.1:8083/";
   saveStateUrl = new URL(args.saveState.replace(/^\/+/, ""), base).href;
   console.log(`[perf-ab] save state: ${saveStateUrl}`);
 }
@@ -413,6 +414,7 @@ for (let i = 1; i <= args.pairs; i++) {
 
 if (!diffs.length) {
   console.log("[perf-ab] no usable pairs");
+  if (persistDir) rmSync(persistDir, { recursive: true, force: true });
   process.exit(1);
 }
 
@@ -481,6 +483,11 @@ if (args.selftest) {
   } else {
     console.log("[perf-ab] Sign disagreement across pairs is the expected, healthy result here.");
   }
+} else if (sameSign && diffs.length < MIN_RESOLUTION_PAIRS) {
+  console.log(
+    `[perf-ab] VERDICT: NOT ESTABLISHED — ${diffs.length} usable pair(s); ` +
+    `${MIN_RESOLUTION_PAIRS} are needed before agreement in sign means anything.`
+  );
 } else {
   console.log(
     sameSign

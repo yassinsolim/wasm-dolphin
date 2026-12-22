@@ -10,6 +10,7 @@ import {
 } from "../src/causal-telemetry.js";
 
 import {
+  compareToBaseline,
   FIXED_MELEE_BATTLE_FIXTURE,
   PERF_EVENT_SCHEMA_VERSION,
   assertBattleCheckpoint,
@@ -101,8 +102,8 @@ async function main() {
     cli.targetCoreSeconds ?? process.env.PERF_TARGET_CORE_SECONDS,
     "--target-core-seconds or PERF_TARGET_CORE_SECONDS"
   );
-  if (targetCoreSeconds != null && (!(durationSeconds > 0) || !(sampleMs > 0))) {
-    throw new Error("Fixed emulated work requires positive duration and sample interval values");
+  if (!(durationSeconds > 0) || !(sampleMs > 0)) {
+    throw new Error("--duration (DURATION) and --sample-ms (SAMPLE_MS) must be positive");
   }
   const postLoadInputScript = parsePostLoadInputScript(
     cli.perfInputScript ?? process.env.PERF_INPUT_SCRIPT,
@@ -191,7 +192,7 @@ async function main() {
       : await runSinglePass(context);
     const comparison = comparisonConfig
       ? execution.comparison
-      : compareToBaseline(execution.results, baseline, tolerance);
+      : compareToBaseline(execution.results, baseline, tolerance, { requireBaseline });
     const runFailures = execution.results.flatMap((result) =>
       (result.failures || []).map((failure) => `${result.name}: ${failure}`)
     );
@@ -2463,14 +2464,15 @@ async function ensureAppServer(baseUrl) {
     // Start the repository server below when the requested origin is local.
   }
   const url = new URL(baseUrl);
-  if (url.protocol !== "http:" || !new Set(["127.0.0.1", "localhost", "::1"]).has(url.hostname)) {
+  const hostname = url.hostname.replace(/^\[(.*)\]$/, "$1");
+  if (url.protocol !== "http:" || !new Set(["127.0.0.1", "localhost", "::1"]).has(hostname)) {
     throw new Error(`Unable to reach BASE_URL ${baseUrl}`);
   }
   const { server } = await import("./serve.mjs");
   const port = Number.parseInt(url.port || "80", 10);
   await new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(port, url.hostname, resolve);
+    server.listen(port, hostname, resolve);
   });
   return server;
 }
@@ -2893,40 +2895,6 @@ async function readComparisonConfig(filePath) {
 async function readBaseline(filePath) {
   if (!filePath) return null;
   return JSON.parse(await readFile(path.resolve(filePath), "utf8"));
-}
-
-function compareToBaseline(results, baselineReport, tolerance) {
-  const failures = [];
-  const warnings = [];
-  if (!baselineReport) return { failures, warnings, compared: [] };
-  const baselineByName = new Map((baselineReport.results || []).map((result) => [result.name, result]));
-  const compared = [];
-  for (const result of results) {
-    const base = baselineByName.get(result.name);
-    if (!base) {
-      warnings.push(`${result.name}: missing from baseline`);
-      continue;
-    }
-    const checks = [
-      { key: "minPresentFps", direction: "min" },
-      { key: "minCoreFps", direction: "min" },
-      { key: "minGameSpeed", direction: "min" },
-      { key: "visibleChangedCount", direction: "min" },
-      { key: "maxGapMs", direction: "max" },
-    ];
-    const row = { name: result.name, metrics: {} };
-    for (const { key, direction } of checks) {
-      const before = Number(base.metrics?.[key] || 0);
-      const after = Number(result.metrics?.[key] || 0);
-      const allowed = direction === "min" ? before * (1 - tolerance) : before * (1 + tolerance);
-      row.metrics[key] = { before, after, allowed, direction };
-      if (before > 0 && ((direction === "min" && after < allowed) || (direction === "max" && after > allowed))) {
-        failures.push(`${result.name}: ${key} regressed from ${before} to ${after}`);
-      }
-    }
-    compared.push(row);
-  }
-  return { failures, warnings, compared };
 }
 
 function comparisonCsv(comparison, results, config) {

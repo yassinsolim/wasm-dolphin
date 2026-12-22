@@ -6,7 +6,6 @@
 // Usage:
 //   node tools/_probe-runloop.mjs              # 60s default, pacing=tick
 //   DURATION=90 PACING=direct node tools/_probe-runloop.mjs
-//   DISABLE_TICK=1 node tools/_probe-runloop.mjs   # baseline (no tick)
 //
 // Output (one-line):
 //   [runloop-probe] tag=<tag> avg=Xus max=Yus runOnlyMax=Zus
@@ -21,10 +20,9 @@ import { spawn } from "node:child_process";
 const tag = process.env.OUT_TAG || `runloop-${Date.now()}`;
 const duration = process.env.DURATION || "60";
 const pacing = process.env.PACING || "tick";
-const queue = process.env.QUEUE || "2";
+const queue = process.env.QUEUE_SIZE || "2";
 const present = process.env.PRESENT || "0.5";
 const smearcompile = process.env.SMEARCOMPILE || "";
-const audiolead = process.env.AUDIOLEAD || "";
 const speed = process.env.SPEED || "";
 const oc = process.env.OC || "";
 
@@ -33,17 +31,15 @@ const env = {
   DURATION: duration,
   PACING: pacing,
   OUT_TAG: tag,
-  QUEUE: queue,
+  QUEUE_SIZE: queue,
   PRESENT: present
 };
 if (smearcompile) env.SMEARCOMPILE = smearcompile;
-if (audiolead) env.AUDIOLEAD = audiolead;
 if (speed) env.SPEED = speed;
 if (oc) env.OC = oc;
 
 console.log(`[runloop-probe] tag=${tag} duration=${duration}s pacing=${pacing} queue=${queue} present=${present}` +
   (smearcompile ? ` smearcompile=${smearcompile}` : "") +
-  (audiolead ? ` audiolead=${audiolead}` : "") +
   (speed ? ` speed=${speed}` : "") +
   (oc ? ` oc=${oc}` : ""));
 
