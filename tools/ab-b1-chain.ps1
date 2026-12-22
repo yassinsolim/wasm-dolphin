@@ -2,7 +2,7 @@
 # straight-line chaining, regcache spans the trace). SPEED=unlimited. Confirms
 # chaining fires (status "merge:N") and whether it beats default non-overlapping.
 $ErrorActionPreference = "Continue"
-$root = "C:\Users\douglaswhittingham\wasm-dolphin"
+$root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $dur  = 45
 $trials = 4
 $rom  = "F:/Emulation/super-smash-bros.-melee-usa-en-ja-rev-2.nkit_202203/Super Smash Bros. Melee (USA) (En,Ja) (Rev 2).nkit.iso"

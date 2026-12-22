@@ -241,12 +241,12 @@ while (elapsed() < warmupSeconds + 240) {
 
   if (saveStateUrl && !saveStateLoaded && elapsed() >= saveStateAt) {
     try {
-      await page.evaluate((u) => window.__loadStateFile(u), saveStateUrl);
       saveStateLoaded = true;
+      const result = await page.evaluate((u) => window.__loadStateFile(u), saveStateUrl);
+      if (!result?.loaded) throw new Error(result?.error || "the core rejected the state");
       console.log(`[profile] t=${elapsed().toFixed(0)}s loaded save state ${saveStateUrl}`);
     } catch (err) {
       console.warn(`[profile] save state load failed: ${err.message}`);
-      saveStateLoaded = true;
     }
   }
 

@@ -48,11 +48,18 @@ const engaged = rows.filter((r) => r.jitOn && r.run > 0);
 if (engaged.length < 4) {
   console.log("INSUFFICIENT engaged samples:", engaged.length, "of", rows.length);
   console.log("last sample:", JSON.stringify(rows.at(-1), null, 2));
-  process.exit(0);
+  process.exit(1);
 }
 const tail = engaged.slice(Math.floor(engaged.length / 2));
 const a = tail[0];
 const b = tail.at(-1);
+// Static avg block length (instructions admitted per compiled block). Use
+// the last reading; it is cumulative-average so it is the steady-state mix.
+const preAvg = b.preAvg ?? a.preAvg;
+if (preAvg == null || b.t <= a.t) {
+  console.log("INSUFFICIENT data: no pre: block length in the helper text, or no elapsed time");
+  process.exit(1);
+}
 
 const dt = b.t - a.t;
 const dRun = b.run - a.run;
@@ -62,9 +69,6 @@ const fps =
   tail.reduce((acc, r) => acc + (r.rawFps || 0), 0) / tail.length || 60;
 const dispatchesPerFrame = dispatchRate / fps;
 
-// Static avg block length (instructions admitted per compiled block). Use
-// the last reading; it is cumulative-average so it is the steady-state mix.
-const preAvg = b.preAvg ?? a.preAvg ?? 0;
 const preMax = b.preMax ?? 0;
 const hist = b.hist;
 

@@ -19,6 +19,7 @@ function score(dir) {
   const steady = samples.filter((s) => s.elapsedSeconds >= 90);
   const gs = steady.map((s) => parsePct(s.gameSpeed)).filter((n) => n != null && n > 0);
   const fps = steady.map((s) => Number(s.presentationRawFps)).filter((n) => n > 0);
+  if (!gs.length || !fps.length) throw new Error("no usable samples at or after 90 s");
   const drop = +((last.presentationLifetimeDropCount / last.presentationLifetimeFrameCount) * 100).toFixed(1);
   const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
   return {
@@ -94,5 +95,11 @@ if (off.length && on.length) {
     console.log("\nmerge counter not in HUD — rebuild required to confirm fire rate");
   }
   const errs = rows.reduce((a, r) => a + (r.errs || 0), 0);
-  console.log(`\nCorrectness: ${errs === 0 ? "CLEAN (0 visibleErrors across all trials)" : `${errs} errors!`}`);
+  const failedRuns = rows.filter((r) => r.error).length;
+  console.log(`\nCorrectness: ${
+    errs > 0 ? `${errs} errors!`
+      : failedRuns > 0 ? `INCOMPLETE (${failedRuns} trial(s) could not be scored)`
+        : "CLEAN (0 visibleErrors across all trials)"
+  }`);
 }
+if (rows.some((r) => r.error)) process.exitCode = 1;
