@@ -194,6 +194,25 @@ test("submit failures retain partial queue and error-scope evidence and clean re
   assert.equal(result.cleanup.uncapturedListenerRemoved, true);
 });
 
+test("a DOMException's numeric legacy code is not reported as a classifier code", async () => {
+  const fake = createFakeWebGpu();
+  const context = fake.inputs.canvas.getContext("webgpu");
+  context.getCurrentTexture = () => {
+    throw new DOMException("canvas is not configured", "InvalidStateError");
+  };
+  const result = await runWebGpuSyntheticDiagnostics({
+    request: readWebGpuSyntheticRequest("?wgpu-synthetic=clear"),
+    ...fake.inputs,
+    documentRef: null,
+    now: incrementingClock(),
+    wallNow: () => Date.parse("2026-07-09T12:34:56.000Z")
+  });
+  assert.equal(result.classifier.code, "UNEXPECTED_RENDER_ERROR");
+  assert.equal(result.tests[0].code, "UNEXPECTED_RENDER_ERROR");
+  assert.equal(result.tests[0].stage, "clear.render");
+  assert.match(result.tests[0].error, /canvas is not configured/);
+});
+
 test("checker scopes resource creation and destroys texture and readback on mismatch", async () => {
   const fake = createFakeWebGpu();
   const result = await runWebGpuSyntheticDiagnostics({
