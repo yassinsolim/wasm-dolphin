@@ -13,7 +13,7 @@ process.env.JITWARMUP = process.env.JITWARMUP || "700";
 process.env.DURATION = process.env.DURATION || "55";
 process.env.BASE_URL = process.env.BASE_URL || "http://127.0.0.1:8081/";
 delete process.env.DISABLE;
-delete process.env.REGALLOC;
+process.env.REGALLOC = "0"; // default-on; deleting it would run the baseline with the regcache
 delete process.env.BLOCKMERGE;
 delete process.env.SHORTPREFIX;
 
