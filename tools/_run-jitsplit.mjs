@@ -10,6 +10,10 @@ process.env.FORCEJIT = "1";
 process.env.JITWARMUP = "700";
 process.env.DURATION = "170";
 process.env.BASE_URL = "http://127.0.0.1:8081/";
+// This run measures the default configuration, and the validator forwards both
+// of these to the page, so a value left over from an A/B run must not leak in.
+delete process.env.DISABLE;
+delete process.env.REDISPATCH;
 
 process.argv = [
   process.argv[0],
