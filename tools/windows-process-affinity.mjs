@@ -3,7 +3,8 @@
 
 import { spawnSync } from "node:child_process";
 
-const MAX_SIGNED_INTPTR_MASK = 0x7fff_ffff_ffff_ffffn;
+// Windows returns the mask as a signed IntPtr, so all 64 CPUs read back as -1.
+const MAX_AFFINITY_MASK = 0xffff_ffff_ffff_ffffn;
 
 export function parseWindowsCpuAffinityMask(value, platform = process.platform) {
   const text = String(value ?? "").trim();
@@ -17,9 +18,9 @@ export function parseWindowsCpuAffinityMask(value, platform = process.platform) 
     );
   }
   const mask = BigInt(text);
-  if (mask === 0n || mask > MAX_SIGNED_INTPTR_MASK) {
+  if (mask === 0n || mask > MAX_AFFINITY_MASK) {
     throw new Error(
-      `Invalid PERF_CPU_AFFINITY_MASK "${text}"; mask must be between 1 and 0x${MAX_SIGNED_INTPTR_MASK.toString(16)}`
+      `Invalid PERF_CPU_AFFINITY_MASK "${text}"; mask must be between 1 and 0x${MAX_AFFINITY_MASK.toString(16)}`
     );
   }
   return { enabled: true, requestedMask: `0x${mask.toString(16)}` };
@@ -102,7 +103,7 @@ function normalizeObservedMask(value) {
   return parsed.requestedMask;
 }
 
-function runAffinityPowerShell(operation, { processId, mask }) {
+export function affinityPowerShellScript(operation, { processId, mask }) {
   if (!Number.isSafeInteger(processId) || processId <= 0) {
     throw new Error(`Invalid benchmark parent process id: ${processId}`);
   }
@@ -112,13 +113,17 @@ function runAffinityPowerShell(operation, { processId, mask }) {
   if (operation !== "read" && operation !== "set") {
     throw new Error(`Unsupported process affinity operation: ${operation}`);
   }
-  const script = [
+  return [
     "$ErrorActionPreference='Stop';",
     `$p=Get-Process -Id ${processId};`,
     setStatement,
-    "$value=[UInt64]$p.ProcessorAffinity.ToInt64();",
+    "$value=$p.ProcessorAffinity.ToInt64();",
     "[Console]::Out.Write(('0x{0:x}' -f $value));",
   ].join("");
+}
+
+function runAffinityPowerShell(operation, details) {
+  const script = affinityPowerShellScript(operation, details);
   const result = spawnSync(
     "powershell.exe",
     ["-NoProfile", "-NonInteractive", "-Command", `& { ${script} }`],
