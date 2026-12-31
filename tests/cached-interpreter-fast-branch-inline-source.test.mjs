@@ -4,13 +4,14 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { vendorSkip } from "./helpers/vendor-source.mjs";
 
 const sourceUrl = new URL(
   "../vendor/dolphin/Source/Core/Core/PowerPC/CachedInterpreter/CachedInterpreter.cpp",
   import.meta.url,
 );
 
-test("release WASM requests direct FastBranch inlining with a compile-time rollback", async () => {
+test("release WASM requests direct FastBranch inlining with a compile-time rollback", { skip: vendorSkip }, async () => {
   const source = (await readFile(sourceUrl, "utf8")).replaceAll("\r\n", "\n");
 
   assert.match(
@@ -32,7 +33,7 @@ test("release WASM requests direct FastBranch inlining with a compile-time rollb
   );
 });
 
-test("FastBranch keeps one address-taken callback and its existing record payload", async () => {
+test("FastBranch keeps one address-taken callback and its existing record payload", { skip: vendorSkip }, async () => {
   const source = (await readFile(sourceUrl, "utf8")).replaceAll("\r\n", "\n");
 
   assert.match(source, /callback == AnyCallbackCast\(FastBranch\)/);

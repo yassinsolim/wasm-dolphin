@@ -2,6 +2,8 @@ import { existsSync, mkdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 
+import { pathCandidate } from "./wasm-toolchain.mjs";
+
 const root = process.cwd();
 const source = resolve(root, "core/native/dolphin_web_core.cpp");
 const outDir = resolve(root, "cores/dolphin");
@@ -20,7 +22,7 @@ function findEmcc() {
     resolve(root, ".tools/emsdk/upstream/emscripten/emcc.bat")
   ];
 
-  return candidates.find((candidate) => existsSync(candidate)) ?? "emcc";
+  return candidates.find((candidate) => existsSync(candidate)) ?? pathCandidate("emcc.bat") ?? "emcc";
 }
 
 function quoteShellArg(value) {

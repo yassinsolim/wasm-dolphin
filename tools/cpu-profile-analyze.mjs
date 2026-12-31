@@ -51,6 +51,9 @@ const isWasmFrame = (cf) =>
   /^wasm-function\[/.test(cf.functionName || "") ||
   (cf.codeType === "wasm");
 
+const isIdle = (cf) => cf?.functionName === "(idle)" || cf?.functionName === "(program)";
+const scriptKey = (cf) => String(cf.scriptId ?? cf.url ?? "?");
+
 for (const file of files) {
   const profile = JSON.parse(await readFile(path.join(dir, file), "utf8"));
   const { nodes, samples, timeDeltas } = profile;
@@ -82,11 +85,11 @@ for (const file of files) {
     const cf = node.callFrame || {};
     const name = cf.functionName || "";
 
-    if (name === "(idle)" || name === "(program)") { idleTime += time; continue; }
+    if (isIdle(cf)) { idleTime += time; continue; }
 
     if (isWasmFrame(cf)) {
-      const key = String(cf.scriptId ?? cf.url ?? "?");
-      if (!scripts.has(key)) scripts.set(key, { time: 0, fns: new Set(), url: cf.url || "" });
+      const key = scriptKey(cf);
+      if (!scripts.has(key)) scripts.set(key, { key, time: 0, fns: new Set(), url: cf.url || "" });
       const s = scripts.get(key);
       s.time += time;
       s.fns.add(name);
@@ -115,9 +118,10 @@ for (const file of files) {
   // A pthread parked in a futex wait shows as ~100% "active" in one function.
   // That is blocked time, not work — counting it as emulation would inflate
   // every ratio below it.
-  const topShare = Math.max(0, ...[...selfTime.values()]) / (active || 1);
+  const activeNodes = [...selfTime].filter(([id]) => !isIdle(byId.get(id)?.callFrame));
+  const topShare = Math.max(0, ...activeNodes.map(([, time]) => time)) / (active || 1);
   const distinctFns = new Set(
-    [...selfTime.keys()].map((id) => byId.get(id)?.callFrame?.functionName).filter(Boolean)
+    activeNodes.map(([id]) => byId.get(id)?.callFrame?.functionName).filter(Boolean)
   ).size;
   if (topShare > 0.95 && distinctFns <= 3) {
     console.log(`\n  parked worker — ~${(topShare * 100).toFixed(0)}% in a single function (futex wait), not emulation work`);
@@ -163,7 +167,7 @@ for (const file of files) {
   for (const { node, t } of top) {
     const cf = node.callFrame || {};
     const name = (cf.functionName || "(anon)").slice(0, 44);
-    const where = isWasmFrame(cf) ? (cf.scriptId === core?.scriptId ? "wasm/core" : "wasm") : "js";
+    const where = isWasmFrame(cf) ? (scriptKey(cf) === core?.key ? "wasm/core" : "wasm") : "js";
     console.log(`    ${pct(t, active).padStart(5)}%  ${where.padEnd(9)}  ${name}`);
   }
 }

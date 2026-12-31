@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { vendorSkip } from "./helpers/vendor-source.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const patchUrl = new URL(
@@ -13,7 +14,7 @@ const patchUrl = new URL(
   import.meta.url
 );
 
-test("deep WGPU diagnostics default off while failure signals remain unconditional", async () => {
+test("deep WGPU diagnostics default off while failure signals remain unconditional", { skip: vendorSkip }, async () => {
   const [patch, gfx, vertexManager, fifo, commandProcessor] = await Promise.all([
     readFile(patchUrl, "utf8"),
     readFile(new URL(

@@ -6,20 +6,25 @@ function sectionMap(info) {
   return new Map((info.artifacts?.wasmSections ?? []).map((section) => [section.id, section]));
 }
 
+// Evidence missing from both sides is not a match.
+function sameEvidence(left, right) {
+  return left != null && right != null && JSON.stringify(left) === JSON.stringify(right);
+}
+
 export function compareCoreBuildInfo(left, right) {
   const leftSections = sectionMap(left);
   const rightSections = sectionMap(right);
   const section = (id) => ({
     left: leftSections.get(id) ?? null,
     right: rightSections.get(id) ?? null,
-    equal: JSON.stringify(leftSections.get(id) ?? null) === JSON.stringify(rightSections.get(id) ?? null)
+    equal: sameEvidence(leftSections.get(id), rightSections.get(id))
   });
   const report = {
     schemaVersion: 1,
-    sourceEqual: JSON.stringify(left.source) === JSON.stringify(right.source),
-    toolchainEqual: JSON.stringify(left.toolchain) === JSON.stringify(right.toolchain),
-    wasmExact: left.artifacts?.wasm?.sha256 === right.artifacts?.wasm?.sha256,
-    jsNormalizedExact: left.artifacts?.js?.sha256 === right.artifacts?.js?.sha256,
+    sourceEqual: sameEvidence(left.source, right.source),
+    toolchainEqual: sameEvidence(left.toolchain, right.toolchain),
+    wasmExact: sameEvidence(left.artifacts?.wasm?.sha256, right.artifacts?.wasm?.sha256),
+    jsNormalizedExact: sameEvidence(left.artifacts?.js?.sha256, right.artifacts?.js?.sha256),
     codeSection: section(10),
     dataSection: section(11)
   };

@@ -35,7 +35,7 @@ function expandCandidate(candidate) {
   );
 }
 
-function pathCandidate(command) {
+export function pathCandidate(command) {
   const where = spawnSync("where.exe", [command], { encoding: "utf8", windowsHide: true });
   if (where.status !== 0) return null;
   return where.stdout.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ?? null;
@@ -61,13 +61,17 @@ function resolveTool(label, envName, candidates, expectedSha256, pathCommand = n
   throw new Error(`${label} was not found. Checked: ${attempted.join(", ")}`);
 }
 
-function runVersion(command, args) {
+export function runVersion(command, args) {
   const isBatch = process.platform === "win32" && /\.(bat|cmd)$/i.test(command);
   const executable = isBatch ? (process.env.ComSpec ?? "cmd.exe") : command;
-  const executableArgs = isBatch ? ["/d", "/s", "/c", command, ...args] : args;
+  // cmd /s strips the outer quotes, so a path with spaces needs its own pair.
+  const executableArgs = isBatch
+    ? ["/d", "/s", "/c", `"${[command, ...args].map((value) => `"${value}"`).join(" ")}"`]
+    : args;
   const result = spawnSync(executable, executableArgs, {
     encoding: "utf8",
-    windowsHide: true
+    windowsHide: true,
+    windowsVerbatimArguments: isBatch
   });
   invariant(!result.error && result.status === 0, `Could not run ${command} ${args.join(" ")}`);
   return `${result.stdout ?? ""}\n${result.stderr ?? ""}`.trim();

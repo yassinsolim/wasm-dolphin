@@ -13,7 +13,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { loadSourceLock, verifyDolphinProvenance } from "./dolphin-provenance.mjs";
@@ -32,10 +32,47 @@ const REPO_PAYLOAD = [
 ];
 
 // vendor/dolphin/.git is a partial clone: large, and not part of the source.
-const VENDOR_EXCLUDES = [".git"];
+// The cargo target directory is build output.
+const ARCHIVE_EXCLUDES = [".git", "tools/naga-spirv-wgsl/target"];
 
 function run(command, args, options = {}) {
   return execFileSync(command, args, { cwd: root, encoding: "utf8", ...options });
+}
+
+// The bsdtar in Windows crashes on file names outside the Basic Multilingual
+// Plane, and SFML ships one. Prefer the GNU tar that comes with Git.
+function findTar() {
+  if (process.platform !== "win32") return "tar";
+  const gitTar = resolve(run("git", ["--exec-path"]).trim(), "../../../usr/bin/tar.exe");
+  return existsSync(gitTar) ? gitTar : "tar";
+}
+
+// GNU tar and bsdtar both have to work here, so this avoids --transform (GNU
+// only) by entering vendor/ for the dolphin tree.
+export function writeSourceArchive({ sourceRoot, stagingDir, archive }) {
+  const posix = (value) => value.split("\\").join("/");
+  const tar = findTar();
+  const gnuTar = run(tar, ["--version"]).includes("GNU tar");
+  // Git's tar runs the gzip beside it, which is not always on PATH.
+  const env = { ...process.env };
+  if (tar !== "tar") {
+    const pathKey = Object.keys(env).find((key) => key.toUpperCase() === "PATH") ?? "PATH";
+    env[pathKey] = [dirname(tar), env[pathKey]].join(delimiter);
+  }
+  run(tar, [
+    "--create",
+    "--gzip",
+    // Without this, GNU tar reads a Windows "G:/..." path as host:path.
+    ...(gnuTar ? ["--force-local"] : []),
+    "--file", posix(archive),
+    ...ARCHIVE_EXCLUDES.map((entry) => `--exclude=${entry}`),
+    "-C", posix(sourceRoot),
+    ...REPO_PAYLOAD,
+    "-C", posix(join(sourceRoot, "vendor")),
+    "dolphin",
+    "-C", posix(stagingDir),
+    "README.md"
+  ], { env, stdio: ["ignore", "inherit", "pipe"] });
 }
 
 function readableSize(bytes) {
@@ -110,8 +147,7 @@ export function buildCorrespondingSource({ outputDir = join(root, "dist") } = {}
   const stem = `wasm-dolphin-corresponding-source-v${version}`;
   mkdirSync(outputDir, { recursive: true });
 
-  // The manifest rides in the archive as README.md. Staging it under its final
-  // name avoids a --transform, which GNU tar applies globally and in order.
+  // The manifest rides in the archive as README.md, so stage it under that name.
   const staging = mkdtempSync(join(tmpdir(), "wasm-dolphin-cs-"));
   const manifestPath = join(staging, "README.md");
   writeFileSync(manifestPath, manifest(lock, provenance));
@@ -119,24 +155,8 @@ export function buildCorrespondingSource({ outputDir = join(root, "dist") } = {}
   const archive = join(outputDir, `${stem}.tar.gz`);
   rmSync(archive, { force: true });
 
-  const posix = (value) => value.split("\\").join("/");
-  const args = [
-    "--create",
-    "--gzip",
-    // Without this, GNU tar reads a Windows "G:/..." path as host:path.
-    "--force-local",
-    "--file", posix(archive),
-    ...VENDOR_EXCLUDES.map((entry) => `--exclude=${entry}`),
-    "--transform", "s,^vendor/dolphin,dolphin,",
-    "-C", posix(root),
-    ...REPO_PAYLOAD,
-    "vendor/dolphin",
-    "-C", posix(staging),
-    "README.md"
-  ];
-
   try {
-    run("tar", args, { stdio: ["ignore", "inherit", "pipe"] });
+    writeSourceArchive({ sourceRoot: root, stagingDir: staging, archive });
   } catch (error) {
     const detail = error.stderr ? `: ${String(error.stderr).trim()}` : "";
     throw new Error(`tar failed while writing ${archive}${detail}`);

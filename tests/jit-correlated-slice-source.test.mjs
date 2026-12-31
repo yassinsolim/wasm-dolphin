@@ -1,10 +1,11 @@
 import test from "node:test";
+import { vendorSkip } from "./helpers/vendor-source.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const vendorRoot = new URL("../vendor/dolphin/Source/Core/", import.meta.url);
 
-test("correlated timing retains coherent VI throttle and DVD completion ownership", async () => {
+test("correlated timing retains coherent VI throttle and DVD completion ownership", { skip: vendorSkip }, async () => {
   const [profile, cachedInterpreter, coreTiming, dvdThread, videoInterface, basePatch, phasePatch,
     validationTemplate, validationHarness, perfGate] =
     await Promise.all([

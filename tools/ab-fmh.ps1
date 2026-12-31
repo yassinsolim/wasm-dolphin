@@ -1,7 +1,7 @@
 # Fastmem-hoist A/B: default (regcache on, no hoist) vs fmh (?fastmemhoist=1).
 # SPEED=unlimited. Captures fmhfire fast:F to confirm the hoist fires.
 $ErrorActionPreference="Continue"
-$root="C:\Users\douglaswhittingham\wasm-dolphin"; $dur=45; $trials=4
+$root=(Resolve-Path (Join-Path $PSScriptRoot "..")).Path; $dur=45; $trials=4
 $rom="F:/Emulation/super-smash-bros.-melee-usa-en-ja-rev-2.nkit_202203/Super Smash Bros. Melee (USA) (En,Ja) (Rev 2).nkit.iso"
 $conds=@(@{name="def";fmh=$null},@{name="fmh";fmh="1"})
 function Kill-DebugChrome { Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -match 'chrome-debug' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }

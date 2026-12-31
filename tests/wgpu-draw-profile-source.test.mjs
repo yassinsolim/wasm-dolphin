@@ -7,13 +7,14 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { vendorSkip } from "./helpers/vendor-source.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const compiler = process.platform === "win32"
   ? join(process.env.USERPROFILE ?? "", "emsdk", "upstream", "bin", "clang++.exe")
   : "clang++";
 
-test("draw profile source preserves separate default-off sampled contract", async () => {
+test("draw profile source preserves separate default-off sampled contract", { skip: vendorSkip }, async () => {
   const header = await readFile(
     new URL("../vendor/dolphin/Source/Core/VideoCommon/WasmWebGpuDrawProfile.h", import.meta.url),
     "utf8"
@@ -44,7 +45,7 @@ test("draw profile source preserves separate default-off sampled contract", asyn
     assert.match(gfx, new RegExp(`append_draw_phase_values\\("${tag}"`));
 });
 
-test("locked vendor snapshot contains the complete draw profiler header", async () => {
+test("locked vendor snapshot contains the complete draw profiler header", { skip: vendorSkip }, async () => {
   const sourceLock = JSON.parse(await readFile(
     new URL("../provenance/dolphin-source.lock.json", import.meta.url),
     "utf8"

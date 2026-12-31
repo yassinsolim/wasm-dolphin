@@ -71,11 +71,11 @@
             </div>
             <div class="crt-footer">
               <span class="power-light"></span>
-              <div class="transport" aria-label="Playback controls">
+              <div class="transport" role="group" aria-label="Playback controls">
                 <label class="file-button tip" data-tip="Open a GameCube disc image">
                   <span class="glyph" aria-hidden="true">&#x23CF;</span>
                   <span class="btn-text">Open disc</span>
-                  <input id="romInput" type="file" accept=".iso,.gcm,.rvz,.wbfs,.wad,.dol,.elf">
+                  <input id="romInput" type="file" accept=".iso,.gcm,.ciso,.gcz,.rvz,.wia,.wbfs,.wad,.dol,.elf" aria-label="Open disc">
                 </label>
                 <button id="runButton" class="tip" type="button" data-tip="Pause or resume emulation" aria-label="Pause">
                   <span class="glyph" aria-hidden="true">&#x23F8;</span>
@@ -116,7 +116,7 @@
                             </div>
                             </div>
                             
-                            <div class="touch-controls" aria-label="Touch controls">
+                            <div class="touch-controls" role="group" aria-label="Touch controls">
                             <div class="touch-dpad">
                             <button data-touch-button="D_UP" aria-label="D-pad up">Up</button>
                             <button data-touch-button="D_LEFT" aria-label="D-pad left">Left</button>
@@ -239,6 +239,7 @@
                               <option value="0">Full quality</option>
                               <option value="1">Balanced</option>
                               <option value="2">Emergency speed</option>
+                              <option value="3">Emergency speed (smoothed)</option>
                               </select>
                             </label>
                             

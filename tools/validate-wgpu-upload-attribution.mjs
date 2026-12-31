@@ -49,6 +49,9 @@ export async function validateWgpuUploadAttribution({ outDir }) {
   check(report.headed === true, "RUN_NOT_HEADED", "Evidence must use headed Chrome", addIssue);
   check(report.qualificationEligible === true, "PROVENANCE_INELIGIBLE",
     "Report is not eligible for clean provenance qualification", addIssue);
+  check(!(report.failures || []).length, "REPORT_FAILURES",
+    `Report failures: ${JSON.stringify(report.failures)}`, addIssue);
+  check((report.results || []).length > 0, "RUN_COUNT", "Report contains no runs", addIssue);
 
   const reportRuns = new Map();
   for (const entry of report.results || []) {
@@ -69,7 +72,7 @@ export async function validateWgpuUploadAttribution({ outDir }) {
       addIssue("RUN_MISSING", `Report is missing ${runId}`, runId);
       continue;
     }
-    runs.push(await validateRun(root, runId, addIssue));
+    runs.push(await validateRun(root, runId, reportRuns.get(runId), addIssue));
   }
   for (const runId of reportRuns.keys()) {
     if (!expectedIds.includes(runId)) addIssue("RUN_UNEXPECTED", `Unexpected run ${runId}`, runId);
@@ -78,7 +81,7 @@ export async function validateWgpuUploadAttribution({ outDir }) {
   return result(root, issues, rootArtifacts, runs, report, tasklist, comparison);
 }
 
-async function validateRun(root, runId, addIssue) {
+async function validateRun(root, runId, reportRun, addIssue) {
   const runDir = path.join(root, runId);
   const artifacts = await describeArtifacts(runDir, RUN_ARTIFACTS, addIssue, runId);
   const provenance = await describeDirectory(path.join(runDir, "build-provenance"));
@@ -94,6 +97,12 @@ async function validateRun(root, runId, addIssue) {
     return { runId, artifacts, provenance, equations: null };
   }
 
+  check(reportRun.valid === true && summary.valid === true && manifest.result?.valid === true,
+    "RUN_INVALID", "Report, summary, or manifest does not mark the run valid", addIssue, runId);
+  check(!(reportRun.invalidReasons || []).length && !(summary.invalidReasons || []).length,
+    "RUN_INVALID_REASONS", "Run contains invalid reasons", addIssue, runId);
+  check(!(summary.failures || []).length, "RUN_FAILURES",
+    `Summary failures: ${JSON.stringify(summary.failures)}`, addIssue, runId);
   validateFixtureAndBoundary(manifest, samples, addIssue, runId);
   validateBackend(manifest, summary, addIssue, runId);
   validateRgb(manifest, addIssue, runId);

@@ -2,6 +2,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
+import { pathCandidate } from "./wasm-toolchain.mjs";
+
 const home = process.env.USERPROFILE ?? process.env.HOME ?? "";
 const appData = process.env.APPDATA ?? "";
 
@@ -12,13 +14,13 @@ const checks = [
     command: "emcc",
     args: ["--version"],
     required: false,
-    fallbacks: [resolve(home, "emsdk/upstream/emscripten/emcc.bat")]
+    fallbacks: [pathCandidate("emcc.bat"), resolve(home, "emsdk/upstream/emscripten/emcc.bat")]
   },
   {
     command: "emcmake",
     args: ["cmake", "--version"],
     required: false,
-    fallbacks: [resolve(home, "emsdk/upstream/emscripten/emcmake.bat")],
+    fallbacks: [pathCandidate("emcmake.bat"), resolve(home, "emsdk/upstream/emscripten/emcmake.bat")],
     fileOnly: true
   },
   {
@@ -44,7 +46,10 @@ function runTool(command, args) {
 }
 
 for (const check of checks) {
-  const candidates = [check.command, ...(check.fallbacks ?? []).filter((candidate) => existsSync(candidate))];
+  const candidates = [
+    check.command,
+    ...(check.fallbacks ?? []).filter((candidate) => candidate && existsSync(candidate))
+  ];
   let result = null;
   let usedCommand = check.command;
 
