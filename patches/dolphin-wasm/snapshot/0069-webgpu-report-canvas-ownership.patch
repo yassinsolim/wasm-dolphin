@@ -1,0 +1,26 @@
+diff --git a/Source/Core/VideoBackends/WebGPU/WebGPUGfx.cpp b/Source/Core/VideoBackends/WebGPU/WebGPUGfx.cpp
+index b4410ed707..1d077300c0 100644
+--- a/Source/Core/VideoBackends/WebGPU/WebGPUGfx.cpp
++++ b/Source/Core/VideoBackends/WebGPU/WebGPUGfx.cpp
+@@ -66,6 +66,10 @@ extern "C" unsigned int DolphinWeb_GetRendererFeatureMask()
+ {
+   return s_dolphin_web_renderer_feature_mask.load(std::memory_order_relaxed);
+ }
++
++// Tells the web shell that the command ring now owns the canvas.
++extern "C" void DolphinWeb_OnWebGpuPresent();
++
+ #include <array>
+ #include <set>
+ #include <atomic>
+@@ -1153,8 +1157,8 @@ void WebGPUGfx::PresentBackbuffer()
+       DolphinWeb::WebGpuProducerProfile::Phase::BackbufferPresent);
+   // Day-33 Phase C: close the backbuffer pass and submit. The canvas
+   // presents implicitly (the presenter rendered the XFB into it).
+-  if (EndPassIfOpen() && m_cmd_stream.ready())
+-    m_cmd_stream.PushSubmitPresent();
++  if (EndPassIfOpen() && m_cmd_stream.ready() && m_cmd_stream.PushSubmitPresent())
++    DolphinWeb_OnWebGpuPresent();
+ }
+ 
+ void WebGPUGfx::ShowImage(const AbstractTexture* source_texture,

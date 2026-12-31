@@ -298,8 +298,9 @@ test("committed Dolphin provenance and ABI manifests verify", () => {
   // patch, then 109. The cached-interpreter JIT patches added four paths no
   // earlier patch touched -- CachedInterpreterBlockCache.cpp/.h,
   // CachedInterpreterLink.h and WasmDeferredCompileQueue.h -- taking it to
-  // 113. Update deliberately when the series changes what it modifies.
-  assert.equal(result.vendorSnapshot.rootPaths, 113);
+  // 113. 0068 fixes TextureCacheBase.cpp, which makes 114. Update deliberately
+  // when the series changes what it modifies.
+  assert.equal(result.vendorSnapshot.rootPaths, 114);
   assert.equal(result.vendorSnapshot.submodulePaths, 2);
   assert.equal(result.core.abiVersion, 1);
   assert.equal(result.core.memoryContract.jsGlue.initialPages, 24576);

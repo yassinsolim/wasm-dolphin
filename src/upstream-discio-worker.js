@@ -2937,10 +2937,10 @@ function framePayload({ forceCausalTelemetry = false } = {}) {
     }
     oglGlError = oglStats.glError;
   } else if (!wgpuVisualCadenceEnabled) {
-    // The hardware WebGPU path never reaches DolphinWeb_OnXfb, so there is no
-    // XFB hash to read here — saying "xfb-hash" claimed a measurement that was
-    // not taken, and visualChangeFps stayed 0 forever. Only the software
-    // presenters actually hash an XFB.
+    // Hardware WebGPU keeps EFB copies on the GPU, so guest XFB memory is
+    // normally blank and the hash DolphinWeb_OnXfb publishes does not track
+    // the picture. Do not report it as a visual sample. Only the software
+    // presenters hash real pixels.
     visualSampleSource = hardwareVideoBackend ? "unsampled" : "xfb-hash";
   }
   const causalTelemetry = maybeCreateCausalTelemetry(videoStats, { force: forceCausalTelemetry });

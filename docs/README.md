@@ -1,5 +1,6 @@
 # Documentation
 
+- [Hardware WebGPU green XFB fix and skipped XFB decode (2026-12-22)](perf-results/wgpu-green-xfb-and-decode-2026-12-22.md) - Paper Mario before/after on an RTX 5080: green picture fixed, decode removed, no measurable FPS gain ([JSON](perf-results/wgpu-green-xfb-and-decode-2026-12-22.json)).
 - [Hardware-WGPU renderer worker and upload package plan](wgpu-renderer-worker-plan.md) - seven staged implementation items, ownership/lifecycle invariants, bounded package design, validation gates, and rollback.
 - [Hardware-WGPU realtime follow-up (2026-07-14)](perf-results/melee-wgpu-realtime-followup-2026-07-14.md) - fixed-battle results, unreproduced 99.716% observation, rejected experiments, and next architecture.
 - [Machine-readable realtime follow-up evidence](perf-results/melee-wgpu-realtime-followup-2026-07-14.json) - exact run URLs, core/cache identities, artifact hashes, fixed-work results, and post-run correctness evidence.
