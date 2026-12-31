@@ -261,7 +261,7 @@ test("state cache preserves application and failure ordering", () => {
   assert.equal(f.executor.indexBufferValid, true);
 });
 
-test("viewport and scissor preserve inline clamp and ordering semantics", () => {
+test("viewport preserves the inline transform and scissor clamps to the attachment", () => {
   const f = createFixture();
   f.executor.beginPass(f.pass, 640, 480);
   f.f32[1] = -10;
@@ -274,9 +274,10 @@ test("viewport and scissor preserve inline clamp and ordering semantics", () => 
     f.executor.execute(WGPU_LEAF_OP_SET_VIEWPORT, f.u32, f.f32, 0, 40),
     WGPU_LEAF_EXEC_APPLIED
   );
-  assert.deepEqual(f.calls[0], ["viewport", 0, 0, 640, 480, 0, 1]);
+  // Cropping the rectangle would rescale the NDC transform, not clip it.
+  assert.deepEqual(f.calls[0], ["viewport", -10, -20, 700, 600, 0, 1]);
   assert.deepEqual(f.viewportDepthState[0], [true, 1.25, -0.25]);
-  assert.deepEqual(f.viewportState[0], [0, 0, 640, 480, 0, 1]);
+  assert.deepEqual(f.viewportState[0], [-10, -20, 700, 600, 0, 1]);
 
   f.u32[1] = 700;
   f.u32[2] = 500;

@@ -207,20 +207,12 @@ export class WgpuLeafReplayExecutor {
   executeSetViewport(f32, recWord) {
     if (!this.pass || this.passWidth <= 0) return WGPU_LEAF_EXEC_SKIPPED;
 
-    let x = f32[recWord + 1];
-    let y = f32[recWord + 2];
-    let width = f32[recWord + 3];
-    let height = f32[recWord + 4];
-    if (x < 0) {
-      width += x;
-      x = 0;
-    }
-    if (y < 0) {
-      height += y;
-      y = 0;
-    }
-    width = Math.max(1, Math.min(width, this.passWidth - x));
-    height = Math.max(1, Math.min(height, this.passHeight - y));
+    // Cropping the rectangle would change the NDC transform. Pass it through
+    // and let the attachment and scissor clip fragments.
+    const x = f32[recWord + 1];
+    const y = f32[recWord + 2];
+    const width = f32[recWord + 3];
+    const height = f32[recWord + 4];
 
     const rawMinDepth = f32[recWord + 5];
     const rawMaxDepth = f32[recWord + 6];

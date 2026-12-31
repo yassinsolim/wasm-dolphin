@@ -7,6 +7,14 @@ function alignUp(value, alignment) {
   return Math.ceil(value / alignment) * alignment;
 }
 
+function payloadBytes(payload) {
+  if (payload instanceof Uint8Array) return payload;
+  if (ArrayBuffer.isView(payload)) {
+    return new Uint8Array(payload.buffer, payload.byteOffset, payload.byteLength);
+  }
+  return new Uint8Array(payload ?? 0);
+}
+
 export function planDenseUboPacket({
   cursor = 0,
   ringSize,
@@ -14,9 +22,7 @@ export function planDenseUboPacket({
   changeMask,
   alignment = WGPU_UBO_ALIGNMENT,
 }) {
-  const classes = Array.from(payloads ?? [], (payload) =>
-    payload instanceof Uint8Array ? payload : new Uint8Array(payload ?? 0)
-  );
+  const classes = Array.from(payloads ?? [], payloadBytes);
   if (classes.length !== 3) throw new RangeError("exactly three UBO classes are required");
   if (!Number.isInteger(ringSize) || ringSize <= 0) throw new RangeError("invalid UBO ring size");
   if (!Number.isInteger(alignment) || alignment <= 0 || (alignment & (alignment - 1)) !== 0) {
@@ -61,7 +67,7 @@ export function buildDenseUboSourcePacket(plan, payloads) {
   for (let index = 0; index < 3; index += 1) {
     const offset = plan.relativeOffsets[index];
     if (offset == null) continue;
-    packet.set(payloads[index], offset);
+    packet.set(payloadBytes(payloads[index]), offset);
   }
   return packet;
 }

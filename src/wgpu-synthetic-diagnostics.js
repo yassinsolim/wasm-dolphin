@@ -333,7 +333,7 @@ export async function runWebGpuSyntheticDiagnostics({
     return fail(
       evidence,
       mark,
-      error?.code || "UNEXPECTED_DIAGNOSTIC_ERROR",
+      stagedCode(error) || "UNEXPECTED_DIAGNOSTIC_ERROR",
       error?.stage || "diagnostic",
       messageOf(error),
       startedAt,
@@ -569,7 +569,7 @@ async function runOneDiagnostic(options) {
       ...(error?.partial || {}),
       name: options.name,
       status: "fail",
-      code: error?.code || "UNEXPECTED_DIAGNOSTIC_ERROR",
+      code: stagedCode(error) || "UNEXPECTED_DIAGNOSTIC_ERROR",
       stage: error?.stage || options.name,
       error: messageOf(error)
     };
@@ -900,7 +900,7 @@ async function runRenderAndValidate(options, { expected, mask = null, tolerance,
       actual
     };
   } catch (error) {
-    caught = error?.code
+    caught = stagedCode(error)
       ? error
       : stageError("UNEXPECTED_RENDER_ERROR", `${name}.render`, messageOf(error));
   } finally {
@@ -1057,7 +1057,7 @@ async function uploadCheckerTexture(device, texture, bytes, now) {
     evidence.completionMs = roundMs(now() - startedAt);
     return evidence;
   } catch (error) {
-    const failure = error?.code
+    const failure = stagedCode(error)
       ? error
       : stageError("TEXTURE_UPLOAD_FAILED", "checker.upload", messageOf(error));
     failure.partial = mergePartialEvidence(failure.partial, { upload: evidence });
@@ -1228,6 +1228,11 @@ function stageError(code, stage, message) {
   error.code = code;
   error.stage = stage;
   return error;
+}
+
+// DOMException also has a numeric legacy `code`; only stageError() codes are strings.
+function stagedCode(error) {
+  return typeof error?.code === "string" ? error.code : "";
 }
 
 function mergePartialEvidence(current = {}, next = {}) {
