@@ -6,8 +6,11 @@ import {
   BUTTONS,
   DEFAULT_PAD_STATE,
   buttonMaskFromPressed,
+  combineInputs,
+  createGamepadInput,
   formatControlLabel,
   inputStateFromPressed,
+  isPageKey,
   mergePressedSets,
   pressedFromGamepad,
   readGamepadInput,
@@ -106,6 +109,10 @@ test("preferred gamepad selection avoids phantom non-standard devices", () => {
   assert.equal(selectPreferredGamepad([phantom, firstStandard, fullStandard]), fullStandard);
   assert.equal(selectPreferredGamepad([phantom, null]), phantom);
   assert.equal(selectPreferredGamepad([null]), null);
+
+  const pedals = { mapping: "", buttons: [], axes: [0, 0, 0, -1, -1, -1] };
+  assert.equal(selectPreferredGamepad([pedals]), null);
+  assert.equal(selectPreferredGamepad([pedals, phantom]), phantom);
 });
 
 test("gamepad equality follows the quantized state sent to Dolphin", () => {
@@ -149,4 +156,57 @@ test("pressed sets merge without duplicates", () => {
 
 test("control labels are display-friendly", () => {
   assert.equal(formatControlLabel("D_UP"), "D UP");
+});
+
+test("a gamepad stick moves the core in proportion, while the UI shows its direction", () => {
+  const gamepad = {
+    axes: [0.7, 0, 0, 0],
+    buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }))
+  };
+  const input = readGamepadInput(gamepad);
+  const { pressed, state } = combineInputs(new Set(["A"]), new Set(), input);
+
+  assert.equal(pressed.has("STICK_RIGHT"), true);
+  assert.equal(state.mask, BUTTONS.A);
+  assert.equal(state.stickX, input.state.stickX);
+  assert.ok(state.stickX < 0xe0);
+
+  const keyboard = combineInputs(new Set(["STICK_LEFT"]), new Set(), input);
+  assert.equal(keyboard.state.stickX, 0x20, "a held key still overrides the pad");
+});
+
+test("shoulder buttons pull the trigger fully", () => {
+  const gamepad = {
+    axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }))
+  };
+  gamepad.buttons[4] = { pressed: true, value: 1 };
+  const { pressed, state } = readGamepadInput(gamepad);
+  assert.equal(pressed.has("L"), true);
+  assert.equal(state.triggerLeft, 0xff);
+  assert.equal(state.triggerRight, 0);
+});
+
+test("a reused gamepad buffer keeps nothing from the previous read", () => {
+  const buttons = Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }));
+  const busy = { axes: [1, 1, 1, 1], buttons: buttons.map(() => ({ pressed: true, value: 1 })) };
+  const buffer = createGamepadInput();
+  readGamepadInput(busy, buffer);
+  readGamepadInput({ axes: [0, 0, 0, 0], buttons }, buffer);
+  assert.equal(gamepadInputsEqual(buffer, createGamepadInput()), true);
+});
+
+test("page keys stay with the page and game keys with the game", () => {
+  const target = (tagName, type) => ({ tagName, type });
+  const tabbedTo = (element, code) => isPageKey({ code, target: element }, true);
+  const clicked = (element, code) => isPageKey({ code, target: element }, false);
+
+  assert.equal(isPageKey({ code: "KeyC", target: target("BODY"), ctrlKey: true }, false), true);
+  assert.equal(tabbedTo(target("BODY"), "KeyC"), false);
+  assert.equal(tabbedTo(target("BUTTON"), "Enter"), true);
+  assert.equal(tabbedTo(target("BUTTON"), "KeyX"), false);
+  assert.equal(clicked(target("BUTTON"), "Enter"), false);
+  assert.equal(tabbedTo(target("INPUT", "range"), "ArrowUp"), true);
+  assert.equal(clicked(target("INPUT", "range"), "ArrowUp"), false);
+  assert.equal(tabbedTo(target("SELECT"), "KeyA"), true);
 });

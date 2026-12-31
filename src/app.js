@@ -5,15 +5,17 @@ import { startMainThreadProfiler } from "./main-profiler.js";
 import { createCausalTelemetry, deepMerge } from "./causal-telemetry.js";
 import {
   CONTROL_LABELS,
+  combineInputs,
+  createGamepadInput,
   formatControlLabel,
   gamepadInputsEqual,
-  inputStateFromPressed,
-  mergePressedSets,
+  isPageKey,
   readGamepadInput,
   resolveKeyboardButton,
   selectPreferredGamepad,
   updatePressedSet
 } from "./input.js";
+import { readStored, writeStored } from "./preferences.js";
 import {
   buildPlayablePresetHref,
   buildSettingsHref,
@@ -128,10 +130,9 @@ const OSD_PREF_KEY = "wasm-dolphin.osd-visible";
 
 const keyboardPressed = new Set();
 let touchPressed = new Set();
-let gamepadPressed = new Set();
-let gamepadInputState = null;
 let lastGamepadInput = null;
-let combinedPressed = new Set();
+let mountQueue = Promise.resolve();
+let shownHelperStats = null;
 let lastFrameInfo = null;
 let lastCausalTelemetry = null;
 let lastCausalTelemetryCapturedAt = -1;
@@ -157,6 +158,7 @@ const host = new EmulatorHost({
 });
 audio.setSource((frames) => host.mixAudio(frames));
 audio.setTransportBridge((config) => host.configureAudioWorklet(config));
+audio.setMuteListener((muted) => host.setAudioMuted(muted));
 // §28cx: expose the host so the main-thread profiler can read the existing
 // >20ms stall counters (rAF loop vs worker→main message handler). LoAF's
 // 50ms floor is blind to the 33-50ms band that actually starves the audio
@@ -298,10 +300,7 @@ function updateRuntimeControls(info) {
                     info.running ? "Pause" : "Run",
                     info.running ? "Pause emulation" : "Resume emulation");
   elements.statusPill.classList.toggle("paused", !info.running);
-  audio.update(info.buttonMask, info.running);
-  setTransportGlyph(elements.muteButton,
-                    /unmut/i.test(audio.label()) ? GLYPH.sound : GLYPH.muted,
-                    audio.label(), "Mute or unmute audio");
+  syncMuteButton();
 }
 
 function updateDebugMetrics(info) {
@@ -429,12 +428,8 @@ function wireTransport() {
   });
 
   elements.muteButton.addEventListener("click", async () => {
-    const muted = !audio.muted;
-    host.setAudioMuted(muted);
-    await audio.setMuted(muted);
-    setTransportGlyph(elements.muteButton,
-                      /unmut/i.test(audio.label()) ? GLYPH.sound : GLYPH.muted,
-                      audio.label(), "Mute or unmute audio");
+    await audio.setMuted(!audio.muted);
+    syncMuteButton();
   });
 
   elements.fullscreenButton.addEventListener("click", async () => {
@@ -467,8 +462,8 @@ function wireSettings() {
 }
 
 function wireDiagnostics() {
-  const debugOpen = localStorage.getItem(DEBUG_PREF_KEY) === "1";
-  const osdVisible = localStorage.getItem(OSD_PREF_KEY) !== "0";
+  const debugOpen = readStored(DEBUG_PREF_KEY) === "1";
+  const osdVisible = readStored(OSD_PREF_KEY) !== "0";
 
   setDebugOpen(debugOpen);
   setOverlayVisible(osdVisible);
@@ -527,7 +522,7 @@ function setDebugOpen(open) {
   elements.debugToggle.setAttribute("aria-expanded", String(open));
   elements.debugToggle.classList.toggle("active", open);
   elements.debugToggle.textContent = open ? "DBG on" : "DBG";
-  localStorage.setItem(DEBUG_PREF_KEY, open ? "1" : "0");
+  writeStored(DEBUG_PREF_KEY, open ? "1" : "0");
   if (open && lastFrameInfo) {
     updateDebugMetrics(lastFrameInfo);
   }
@@ -587,7 +582,7 @@ function setOverlayVisible(visible) {
   elements.overlayToggle.setAttribute("aria-pressed", String(visible));
   elements.overlayToggle.classList.toggle("active", visible);
   elements.overlayToggle.textContent = visible ? "FPS on" : "FPS";
-  localStorage.setItem(OSD_PREF_KEY, visible ? "1" : "0");
+  writeStored(OSD_PREF_KEY, visible ? "1" : "0");
 }
 
 
@@ -603,19 +598,23 @@ const GLYPH = {
 
 function setTransportGlyph(button, glyph, label, tip) {
   if (!button) return;
-  const span = button.querySelector(".glyph");
-  if (span) span.textContent = glyph;
-  else button.textContent = glyph;
+  const target = button.querySelector(".glyph") ?? button;
+  // Called every frame; rewriting the same text would still replace the node.
+  if (target.textContent === glyph && button.getAttribute("aria-label") === label) return;
+  target.textContent = glyph;
   button.setAttribute("aria-label", label);
   if (tip) button.setAttribute("data-tip", tip);
+}
+
+function syncMuteButton() {
+  setTransportGlyph(elements.muteButton,
+                    audio.audible ? GLYPH.sound : GLYPH.muted,
+                    audio.label(), "Mute or unmute audio");
 }
 
 // Hide the entire side panel, not just the settings block. The game identity
 // it used to carry now lives on the LCD strip in the bezel, so nothing is lost
 // when it is hidden and the screen gets the width back.
-//
-// localStorage can throw (private windows, blocked site data) and must never
-// stop the page loading, hence the guards at both ends.
 function wirePanelToggle() {
   const toggle = elements.panelToggle;
   const panel = elements.controlPanel;
@@ -627,13 +626,12 @@ function wirePanelToggle() {
     toggle.setAttribute("aria-label", open ? "Hide side panel" : "Show side panel");
     toggle.classList.toggle("active", open);
   };
-  let open = true;
-  try { open = localStorage.getItem("wasmDolphinPanelOpen") !== "0"; } catch {}
+  let open = readStored("wasmDolphinPanelOpen") !== "0";
   apply(open);
   toggle.addEventListener("click", () => {
     open = !open;
     apply(open);
-    try { localStorage.setItem("wasmDolphinPanelOpen", open ? "1" : "0"); } catch {}
+    writeStored("wasmDolphinPanelOpen", open ? "1" : "0");
   });
 }
 
@@ -652,9 +650,7 @@ function wireVolumeDial() {
   dial.addEventListener("input", () => {
     audio.setVolume(Number(dial.value) / 100);
     apply();
-    setTransportGlyph(elements.muteButton,
-                      /unmut/i.test(audio.label()) ? GLYPH.sound : GLYPH.muted,
-                      audio.label(), "Mute or unmute audio");
+    syncMuteButton();
   });
   apply();
 }
@@ -677,13 +673,12 @@ function wireAspectSelect() {
     root.style.setProperty("--aspect-w", String(Number(w) || 4));
     root.style.setProperty("--aspect-h", String(Number(h) || 3));
   };
-  let saved = null;
-  try { saved = localStorage.getItem("wasmDolphinAspect"); } catch {}
+  const saved = readStored("wasmDolphinAspect");
   if (saved && [...select.options].some((o) => o.value === saved)) select.value = saved;
   apply(select.value);
   select.addEventListener("change", () => {
     apply(select.value);
-    try { localStorage.setItem("wasmDolphinAspect", select.value); } catch {}
+    writeStored("wasmDolphinAspect", select.value);
   });
 }
 
@@ -727,6 +722,9 @@ function wireScreenFit() {
 function wireFileMounting() {
   elements.romInput.addEventListener("change", async (event) => {
     const [file] = event.target.files;
+    // An unchanged value fires no change event, so the same disc could not be
+    // picked again after a failed mount.
+    event.target.value = "";
     if (file) {
       await mountFile(file);
     }
@@ -754,6 +752,16 @@ function wireFileMounting() {
       await mountFile(file);
     }
   });
+
+  // Dropping a disc next to the screen would make the browser leave the page and
+  // open the file, ending the running game.
+  for (const eventName of ["dragover", "drop"]) {
+    window.addEventListener(eventName, (event) => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "none";
+    });
+  }
 }
 
 function updateScreenHud(info) {
@@ -765,11 +773,31 @@ function updateScreenHud(info) {
   elements.hudJit.textContent = parseJitState(info);
   elements.hudResolution.textContent = parsePresentationResolution(info);
 
-  // Diagnostic fields parsed out of the worker's helper-stats string.
-  const helper = String(info.ppcWasmHelperStats || "");
   elements.hudCoreFps.textContent = `${Math.max(0, Number(info.coreFps) || 0)}`;
   elements.hudFrame.textContent = `${info.frame ?? 0}`;
 
+  const p95 = Number(info.presentationP95IntervalMs) || 0;
+  const maxGap = Number(info.presentationMaxIntervalMs) || 0;
+  elements.hudGap.textContent = `${Math.round(p95)}/${Math.round(maxGap)}`;
+
+  const glerr = Number(info.oglGlError) || 0;
+  elements.hudGlError.textContent = `0x${glerr.toString(16)}`;
+
+  if (elements.statusPill && elements.hudStatus) {
+    const txt = elements.statusPill.textContent || "";
+    elements.hudStatus.textContent = txt.length > 80 ? txt.slice(0, 77) + "..." : txt;
+  }
+
+  // The worker refreshes this string a few times a second, not every frame.
+  const helper = String(info.ppcWasmHelperStats || "");
+  if (helper !== shownHelperStats) {
+    shownHelperStats = helper;
+    updateHelperStatsHud(helper);
+  }
+}
+
+// Diagnostic fields parsed out of the worker's helper-stats string.
+function updateHelperStatsHud(helper) {
   const oglSwap = /\bogl_swap:(\d+)/.exec(helper)?.[1] ?? "0";
   elements.hudGlSwap.textContent = oglSwap;
 
@@ -782,13 +810,6 @@ function updateScreenHud(info) {
 
   const wd = /\bwd:(\d+)\/(\d+)/.exec(helper);
   elements.hudWatchdog.textContent = wd ? `${wd[1]}/${wd[2]}` : "0/0";
-
-  const p95 = Number(info.presentationP95IntervalMs) || 0;
-  const maxGap = Number(info.presentationMaxIntervalMs) || 0;
-  elements.hudGap.textContent = `${Math.round(p95)}/${Math.round(maxGap)}`;
-
-  const glerr = Number(info.oglGlError) || 0;
-  elements.hudGlError.textContent = `0x${glerr.toString(16)}`;
 
   // §28v: richer diagnostic badges parsed from the worker helper
   // string so screenshots carry render/JIT health at a glance.
@@ -825,11 +846,6 @@ function updateScreenHud(info) {
   elements.hudWgx.textContent = wgx
     ? `d${wgx[1]} mp${wgx[2]} mb${wgx[3]} sk${wgx[4]}`
     : "-";
-
-  if (elements.statusPill && elements.hudStatus) {
-    const txt = elements.statusPill.textContent || "";
-    elements.hudStatus.textContent = txt.length > 80 ? txt.slice(0, 77) + "..." : txt;
-  }
 }
 
 
@@ -859,21 +875,22 @@ async function applyGameProfile(file) {
   }
 }
 
-async function mountFile(file) {
+// One mount at a time: a second disc picked during a mount would otherwise boot
+// into the same core while the first one is still being read.
+function mountFile(file) {
+  mountQueue = mountQueue.then(() => mountNext(file));
+  return mountQueue;
+}
+
+async function mountNext(file) {
   try {
     await applyGameProfile(file);
     const game = await host.mountFile(file);
-    // Auto-unmute on disc boot. AudioController defaults to muted because
-    // the AudioContext can only be created after a user gesture; the disc
-    // mount click is the user gesture, so unmute here so audio actually
-    // plays. Users can still mute via the button.
-    if (audio.muted) {
-      await audio.setMuted(false);
-      setTransportGlyph(elements.muteButton,
-                        /unmut/i.test(audio.label()) ? GLYPH.sound : GLYPH.muted,
-                        audio.label(), "Mute or unmute audio");
-    }
+    // Audio starts muted because an AudioContext needs a user gesture, and
+    // mounting a disc normally is one. Users can still mute via the button.
+    await audio.setMuted(false);
     host.setAudioMuted(audio.muted);
+    syncMuteButton();
     syncGameInfo(game);
     host.start();
   } catch (error) {
@@ -939,33 +956,46 @@ function renderRootEntries(entries) {
 }
 
 function wireKeyboard() {
+  let tabNavigation = false;
+  document.addEventListener("pointerdown", () => { tabNavigation = false; }, true);
   document.addEventListener("keydown", (event) => {
+    if (event.code === "Tab") tabNavigation = true;
+    const button = resolveKeyboardButton(event.code);
+    if (!button || isPageKey(event, tabNavigation)) {
+      return;
+    }
+
+    // Repeats too, or a held arrow key scrolls the page.
+    event.preventDefault();
     if (event.repeat) {
       return;
     }
-
-    const button = resolveKeyboardButton(event.code);
-    if (!button) {
-      return;
-    }
-
-    event.preventDefault();
-    const nextKeyboard = updatePressedSet(keyboardPressed, button, true);
-    keyboardPressed.clear();
-    for (const pressed of nextKeyboard) keyboardPressed.add(pressed);
+    keyboardPressed.add(button);
     syncInput("Keyboard");
   });
 
   document.addEventListener("keyup", (event) => {
-    const button = resolveKeyboardButton(event.code);
-    if (!button) {
-      return;
+    if (keyboardPressed.delete(resolveKeyboardButton(event.code))) {
+      event.preventDefault();
+      syncInput("Keyboard");
     }
-
-    event.preventDefault();
-    keyboardPressed.delete(button);
-    syncInput("Keyboard");
   });
+
+  // The page gets no keyup or pointerup for input released while it is in the
+  // background, which would leave the button held in the game.
+  window.addEventListener("blur", releaseHeldInput);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) releaseHeldInput();
+  });
+}
+
+function releaseHeldInput() {
+  if (keyboardPressed.size === 0 && touchPressed.size === 0) {
+    return;
+  }
+  keyboardPressed.clear();
+  touchPressed.clear();
+  syncInput(elements.inputSource.textContent);
 }
 
 function wireTouchControls() {
@@ -979,6 +1009,9 @@ function wireTouchControls() {
     };
     const release = (event) => {
       event.preventDefault();
+      if (!touchPressed.has(control)) {
+        return;
+      }
       touchPressed = updatePressedSet(touchPressed, control, false);
       syncInput("Touch");
     };
@@ -1034,6 +1067,10 @@ function wireGamepadPolling() {
   // model so we must poll, but rAF caps the cadence at the display refresh
   // rate (~16.7ms), which adds a worst-case full-frame of latency to every
   // gamepad input. setInterval at 2ms cuts that floor to ~2ms.
+  //
+  // Each poll fills the spare buffer, which becomes the current one only when the
+  // input changed, so an idle pad allocates nothing here.
+  let spareGamepadInput = createGamepadInput();
   const poll = () => {
     const pads = navigator.getGamepads?.() ?? [];
     // §28ck device selection. `pads.find(Boolean)` (the old code) picked
@@ -1081,16 +1118,17 @@ function wireGamepadPolling() {
       }
     }
 
-    const nextGamepadInput = firstPad ? readGamepadInput(firstPad) : null;
+    const nextGamepadInput = firstPad ? readGamepadInput(firstPad, spareGamepadInput) : null;
     if (!legacyGamepadPoll && gamepadInputsEqual(lastGamepadInput, nextGamepadInput)) {
       return;
     }
 
+    if (nextGamepadInput) {
+      spareGamepadInput = lastGamepadInput ?? createGamepadInput();
+    }
     lastGamepadInput = nextGamepadInput;
-    gamepadPressed = nextGamepadInput?.pressed ?? new Set();
-    gamepadInputState = nextGamepadInput?.state ?? null;
 
-    if (gamepadPressed.size > 0) {
+    if (nextGamepadInput?.pressed.size > 0) {
       syncInput("Gamepad");
     } else {
       syncInput(elements.inputSource.textContent === "Gamepad" ? "Keyboard" : elements.inputSource.textContent);
@@ -1101,12 +1139,12 @@ function wireGamepadPolling() {
 }
 
 function syncInput(source) {
-  combinedPressed = mergePressedSets(keyboardPressed, touchPressed, gamepadPressed);
-  host.setInputState(inputStateFromPressed(combinedPressed, gamepadInputState));
+  const { pressed, state } = combineInputs(keyboardPressed, touchPressed, lastGamepadInput);
+  host.setInputState(state, pressed);
   elements.inputSource.textContent = source;
 
   for (const chip of elements.controlGrid.children) {
-    chip.classList.toggle("active", combinedPressed.has(chip.dataset.control));
+    chip.classList.toggle("active", pressed.has(chip.dataset.control));
   }
 }
 

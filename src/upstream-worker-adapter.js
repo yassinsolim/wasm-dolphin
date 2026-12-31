@@ -16,6 +16,12 @@ import {
 } from "./causal-telemetry.js";
 
 const DEFAULT_WORKER_URL = new URL("./upstream-discio-worker.js", import.meta.url).href;
+const BOOT_RETRY_DELAY_MS = 250;
+const BOOT_RETRY_LIMIT = 20;
+
+function bootRefusedWhileStopping({ coreBoot, coreStateName }) {
+  return Boolean(coreBoot?.attempted) && !coreBoot.accepted && coreStateName === "Stopping";
+}
 
 export async function upstreamBundleAvailable(coreUrl = DEFAULT_UPSTREAM_CORE_URL) {
   try {
@@ -228,6 +234,10 @@ export class UpstreamWorkerAdapter {
       unmatchedErrorRepliesReceived: 0
     };
     this.loaded = false;
+    this.loading = null;
+    this.canvasTransferred = false;
+    this.corePaused = false;
+    this.inputStateBeforeLoad = null;
     this.framePending = false;
     this.lastTelemetryRequestTime = 0;
     this.telemetryIntervalMs = 250;
@@ -299,11 +309,18 @@ export class UpstreamWorkerAdapter {
     }
   }
 
+  // Concurrent callers share one attempt; a failed attempt can be retried.
   async load() {
     if (this.loaded) {
       return;
     }
+    this.loading ??= this.startWorker().finally(() => {
+      this.loading = null;
+    });
+    await this.loading;
+  }
 
+  async startWorker() {
     if (!this.coreCandidatePreflighted && this.coreUrl !== DEFAULT_UPSTREAM_CORE_URL) {
       try {
         await verifyUpstreamCoreWasm(this.coreUrl, this.expectedCoreSha256, window.location.href);
@@ -319,6 +336,10 @@ export class UpstreamWorkerAdapter {
     }
 
     if (!this.worker) {
+      if (this.canvasTransferred) {
+        // A canvas can be handed over once, and it went to the worker that failed.
+        throw new Error("The emulator worker failed to load. Reload the page to try again.");
+      }
       const _t_worker = performance.now();
       console.log(`[boot-phase] new Worker(discio) at perf.now=${_t_worker.toFixed(1)}ms`);
       this.worker = new Worker(this.workerUrl, {
@@ -326,7 +347,7 @@ export class UpstreamWorkerAdapter {
         name: "dolphin-upstream-discio"
       });
       this.worker.addEventListener("message", (event) => this.handleMessage(event.data));
-      this.worker.addEventListener("error", (event) => this.rejectAll(event.message || "Upstream worker failed"));
+      this.worker.addEventListener("error", (event) => this.handleWorkerError(event));
     }
     const _t_load = performance.now();
     console.log(`[boot-phase] main-thread postMessage(load) at perf.now=${_t_load.toFixed(1)}ms`);
@@ -426,6 +447,7 @@ export class UpstreamWorkerAdapter {
       transfer.push(canvasForLoad);
       this.canvas = null;
       this.transferCanvasFn = null;
+      this.canvasTransferred = true;
     }
 
     let response;
@@ -453,6 +475,8 @@ export class UpstreamWorkerAdapter {
     }
     this.applyMetadata(response);
     this.loaded = true;
+    this.setInputState(this.inputStateBeforeLoad);
+    this.inputStateBeforeLoad = null;
   }
 
   async mountGame(file) {
@@ -461,7 +485,15 @@ export class UpstreamWorkerAdapter {
     await this.load();
     const _t_afterLoad = performance.now();
     console.log(`[boot-phase] mountGame() after this.load() at perf.now=${_t_afterLoad.toFixed(1)}ms (load took ${(_t_afterLoad - _t_mountStart).toFixed(1)}ms)`);
-    const response = await this.request("mountFile", { file });
+    let response = await this.request("mountFile", { file });
+    // The core refuses to boot until the previous game has stopped.
+    for (let attempt = 0; bootRefusedWhileStopping(response); attempt += 1) {
+      if (attempt === BOOT_RETRY_LIMIT) {
+        throw new Error("The previous game did not stop. Reload the page to start another one.");
+      }
+      await new Promise((resolve) => setTimeout(resolve, BOOT_RETRY_DELAY_MS));
+      response = await this.request("mountFile", { file });
+    }
     const _t_afterMount = performance.now();
     console.log(`[boot-phase] mountGame() mountFile responded at perf.now=${_t_afterMount.toFixed(1)}ms (mountFile took ${(_t_afterMount - _t_afterLoad).toFixed(1)}ms)`);
     this.applyMetadata(response);
@@ -514,7 +546,12 @@ export class UpstreamWorkerAdapter {
   }
 
   setInputState(state) {
-    if (!this.loaded || !state) {
+    if (!state) {
+      return;
+    }
+    if (!this.loaded) {
+      // Sent once the core is up, so a key already held then still counts.
+      this.inputStateBeforeLoad = state;
       return;
     }
     const mask = state.mask >>> 0;
@@ -596,7 +633,7 @@ export class UpstreamWorkerAdapter {
     this.framePending = true;
     this.request("runFrame")
       .then((response) => this.applyFrame(response))
-      .catch((error) => this.onStatus(error.message))
+      .catch((error) => this.onStatus(error.message, "error"))
       .finally(() => {
         this.framePending = false;
       });
@@ -638,22 +675,28 @@ export class UpstreamWorkerAdapter {
     };
   }
 
+  // Only a core this adapter paused is resumed: start() also runs right after a
+  // mount, when the core is still booting and must not be told to change state.
   start() {
-    if (!this.loaded) {
-      return;
+    if (this.corePaused) {
+      this.setCorePaused(false);
     }
-    this.request("start")
-      .then((response) => this.applyFrame(response))
-      .catch((error) => this.onStatus(error.message));
   }
 
   pause() {
-    if (!this.loaded) {
-      return;
+    if (this.loaded) {
+      this.setCorePaused(true);
     }
-    this.request("pause")
-      .then((response) => this.applyFrame(response))
-      .catch((error) => this.onStatus(error.message));
+  }
+
+  setCorePaused(paused) {
+    this.corePaused = paused;
+    this.request("validationSetCorePaused", { paused })
+      .then((response) => {
+        this.applyFrame(response);
+        if (response.error) this.onStatus(response.error, "error");
+      })
+      .catch((error) => this.onStatus(error.message, "error"));
   }
 
   reset() {
@@ -665,7 +708,7 @@ export class UpstreamWorkerAdapter {
         this.applyFrame(response);
         this.onStatus("Reset requested");
       })
-      .catch((error) => this.onStatus(error.message));
+      .catch((error) => this.onStatus(error.message, "error"));
   }
 
   saveState(slot) {
@@ -674,7 +717,7 @@ export class UpstreamWorkerAdapter {
     }
     this.request("saveState", { slot })
       .then((response) => this.onStatus(response.saved ? `Save slot ${slot} requested` : `Save slot ${slot} unavailable`))
-      .catch((error) => this.onStatus(error.message));
+      .catch((error) => this.onStatus(error.message, "error"));
   }
 
   loadState(slot) {
@@ -686,7 +729,7 @@ export class UpstreamWorkerAdapter {
         this.applyFrame(response);
         this.onStatus(response.loaded ? `Load slot ${slot} requested` : `Load slot ${slot} unavailable`);
       })
-      .catch((error) => this.onStatus(error.message));
+      .catch((error) => this.onStatus(error.message, "error"));
   }
 
   // Load a Dolphin save state from raw .sav bytes (transferred to the
@@ -763,7 +806,12 @@ export class UpstreamWorkerAdapter {
 
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject, type });
-      this.worker.postMessage({ id, type, payload }, transfer);
+      try {
+        this.worker.postMessage({ id, type, payload }, transfer);
+      } catch (error) {
+        this.pending.delete(id);
+        reject(error);
+      }
     });
   }
 
@@ -928,6 +976,18 @@ export class UpstreamWorkerAdapter {
     } else {
       pending.reject(new Error(message.error || "Upstream worker request failed"));
     }
+  }
+
+  // A script that could not be loaded raises a plain Event without a message, and
+  // that worker will never answer anything. Any other error leaves it running.
+  handleWorkerError(event) {
+    const message = event.message || "Upstream worker failed to load";
+    if (!event.message && !this.loaded) {
+      this.worker.terminate();
+      this.worker = null;
+    }
+    this.rejectAll(message);
+    this.onStatus(message, "error");
   }
 
   rejectAll(message) {

@@ -29,12 +29,16 @@ export class AudioController {
     this.workletRing = null;
     this.workletNode = null;
     this.transportBridge = null;
+    this.workletWanted = this.requestedTransport === "worklet";
+    this.workletInit = null;
+    this.muteListener = null;
+    this.resumePending = false;
     const leadParam = Number.parseFloat(params.get("audiolead") || "");
     this.targetLeadSeconds =
       Number.isFinite(leadParam) && leadParam >= 0.05 && leadParam <= 1
         ? leadParam
         : 0.12;
-    this.startLeadSeconds = 0.05;
+    this.startLeadSeconds = Math.min(0.05, this.targetLeadSeconds / 2);
     this.chunkFrames = 1024;
     const pumpParam = Number.parseInt(params.get("audiopump") || "", 10);
     this.pumpIntervalMs =
@@ -83,54 +87,96 @@ export class AudioController {
     }
   }
 
+  // Called with the new mute state on every change, so the core can stop mixing.
+  setMuteListener(listener) {
+    this.muteListener = typeof listener === "function" ? listener : null;
+  }
+
+  // Never rejects: audio trouble must not stop the caller from running the game.
   async setMuted(muted) {
-    this.muted = Boolean(muted);
-    if (!muted) {
-      await this.ensureContext();
-      if (this.activeTransport === "worklet") {
-        await this.transportBridge?.({ enabled: true, muted: false, sab: this.workletRing.sab });
+    const next = Boolean(muted);
+    this.muted = next;
+    this.update();
+    this.muteListener?.(next);
+    try {
+      if (next) {
+        this.stopPump();
       } else {
+        await this.ensureContext();
+        // Muted again while the context was starting: that call owns the state.
+        if (this.muted) return false;
+      }
+      if (this.activeTransport === "worklet") {
+        await this.transportBridge?.({ enabled: true, muted: next, sab: this.workletRing.sab });
+      } else if (!next) {
         this.startPump();
         await this.pump();
       }
-    } else {
-      this.stopPump();
-      if (this.activeTransport === "worklet") {
-        await this.transportBridge?.({ enabled: true, muted: true, sab: this.workletRing.sab });
-      }
+    } catch (error) {
+      this.fail(error);
     }
-    this.update();
     return !this.muted && this.available;
   }
 
+  // Whether the user can hear the game right now.
+  get audible() {
+    return !this.muted && this.volume > 0 && this.available && this.context?.state === "running";
+  }
+
+  fail(error) {
+    this.available = false;
+    this.stats = error instanceof Error ? error.message : String(error);
+  }
+
   async ensureContext() {
-    if (this.context) {
-      if (this.context.state === "suspended") {
-        await this.context.resume();
+    if (!this.context) {
+      const AudioContext = window.AudioContext ?? window.webkitAudioContext;
+      if (!AudioContext) {
+        return;
       }
-      return;
-    }
 
-    const AudioContext = window.AudioContext ?? window.webkitAudioContext;
-    if (!AudioContext) {
-      return;
-    }
-
-    if (this.requestedTransport === "worklet") {
-      try {
-        this.context = new AudioContext({ sampleRate: 48000 });
-      } catch {
+      if (this.requestedTransport === "worklet") {
+        try {
+          this.context = new AudioContext({ sampleRate: 48000 });
+        } catch {
+          this.context = new AudioContext();
+        }
+      } else {
         this.context = new AudioContext();
       }
-    } else {
-      this.context = new AudioContext();
+      this.gain = this.context.createGain();
+      this.gain.gain.value = this.muted ? 0 : this.volume;
+      this.gain.connect(this.context.destination);
     }
-    this.gain = this.context.createGain();
-    this.gain.gain.value = this.muted ? 0 : this.volume;
-    this.gain.connect(this.context.destination);
-    if (this.requestedTransport === "worklet") {
-      await this.tryEnableWorkletTransport();
+    if (this.context.state !== "running") {
+      this.resumeContext();
     }
+    if (this.workletWanted) {
+      this.workletInit ??= this.tryEnableWorkletTransport().finally(() => {
+        this.workletInit = null;
+      });
+      await this.workletInit;
+    }
+  }
+
+  // Without a user gesture (a dropped disc, a scripted mount) resume() stays
+  // pending instead of rejecting, so nothing may await it. Try again on each
+  // gesture until the context runs.
+  resumeContext() {
+    if (this.resumePending) {
+      return;
+    }
+    this.resumePending = true;
+    const context = this.context;
+    const gestures = ["pointerdown", "pointerup", "keydown"];
+    const resume = () => {
+      context.resume().then(() => {
+        for (const type of gestures) window.removeEventListener(type, resume, true);
+        this.resumePending = false;
+      }, () => {});
+    };
+    for (const type of gestures) window.addEventListener(type, resume, true);
+    resume();
   }
 
   async tryEnableWorkletTransport() {
@@ -140,6 +186,7 @@ export class AudioController {
       this.stats = `audio:legacy-fallback:${reason}`;
       return false;
     };
+    this.workletWanted = false;
     if (globalThis.crossOriginIsolated !== true || typeof SharedArrayBuffer !== "function") {
       return fail("cross-origin-isolation-required");
     }
@@ -148,6 +195,7 @@ export class AudioController {
     }
     if (this.context.sampleRate !== 48000) return fail(`sample-rate-${this.context.sampleRate}`);
     if (!this.transportBridge) return fail("producer-bridge-unavailable");
+    let activated = false;
     try {
       this.workletRing = createAudioPcmRing();
       await this.context.audioWorklet.addModule(
@@ -159,6 +207,12 @@ export class AudioController {
         outputChannelCount: [2],
         processorOptions: { sab: this.workletRing.sab },
       });
+      // The processor can fail while the producer is still being installed.
+      let processorFailed = false;
+      node.onprocessorerror = () => {
+        processorFailed = true;
+        if (this.activeTransport === "worklet") void this.fallbackFromWorklet("processor-error");
+      };
       node.connect(this.gain);
       this.workletNode = node;
       const activation = await this.transportBridge({
@@ -166,32 +220,45 @@ export class AudioController {
         muted: this.muted,
         sab: this.workletRing.sab,
       });
-      const activated = typeof activation === "object" ? activation?.active : activation;
+      activated = Boolean(typeof activation === "object" ? activation?.active : activation);
       if (!activated) {
         const reason = typeof activation === "object" ? activation?.reason : "";
+        // No disc yet, so there is no producer to refuse: ask again on the next unmute.
+        this.workletWanted = reason === "core-not-loaded";
         throw new Error(`producer-rejected${reason ? `:${reason}` : ""}`);
       }
-      node.onprocessorerror = () => void this.fallbackFromWorklet("processor-error");
+      if (processorFailed) throw new Error("processor-error");
       this.activeTransport = "worklet";
       this.transportFallbackReason = "";
       this.stats = "audio:worklet-ready";
       this.stopPump();
       return true;
     } catch (error) {
-      this.workletNode?.disconnect?.();
-      this.workletNode = null;
-      this.workletRing = null;
+      this.dropWorkletNode();
+      if (activated) this.stopWorkletProducer();
       return fail(`worklet-init:${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
-  async fallbackFromWorklet(reason) {
+  dropWorkletNode() {
     this.workletNode?.disconnect?.();
     this.workletNode = null;
-    await this.transportBridge?.({ enabled: false, muted: this.muted, sab: null });
+    this.workletRing = null;
+  }
+
+  // Best effort: the page plays through the legacy pump whether or not the
+  // worker confirms, and a dead worker cannot confirm.
+  stopWorkletProducer() {
+    Promise.resolve(this.transportBridge?.({ enabled: false, muted: this.muted, sab: null }))
+      .catch(() => {});
+  }
+
+  async fallbackFromWorklet(reason) {
     this.activeTransport = "legacy";
     this.transportFallbackReason = reason;
     this.stats = `audio:legacy-fallback:${reason}`;
+    this.dropWorkletNode();
+    this.stopWorkletProducer();
     if (!this.muted) {
       this.startPump();
       await this.pump();
@@ -212,6 +279,10 @@ export class AudioController {
       return;
     }
 
+    // Running dry while the pump was stopped is not an underrun.
+    if (this.context && this.nextPlayTime < this.context.currentTime) {
+      this.nextPlayTime = 0;
+    }
     this.pumpTimer = window.setInterval(() => {
       void this.pump();
     }, this.pumpIntervalMs);
@@ -224,6 +295,8 @@ export class AudioController {
 
     window.clearInterval(this.pumpTimer);
     this.pumpTimer = 0;
+    // The time until the next start is not a missed tick.
+    this.lastPumpAt = 0;
   }
 
   async pump() {
@@ -251,21 +324,21 @@ export class AudioController {
     if (this.muted || !this.source || !this.context || !this.gain) {
       return;
     }
+    // A suspended context has a frozen clock, so queued chunks would only pile up.
+    if (this.context.state !== "running") {
+      this.resumeContext();
+      return;
+    }
 
     this.pumpPending = true;
     try {
-      if (this.context.state === "suspended") {
-        await this.context.resume();
-      }
-
       const now = this.context.currentTime;
-      const leadBeforeFill = this.nextPlayTime - now;
-      if (this.nextPlayTime > 0 && leadBeforeFill < 0) this.profile.underrunCount += 1;
-      if (leadBeforeFill > this.targetLeadSeconds + this.chunkFrames / 48000) {
-        this.profile.overrunCount += 1;
+      if (this.nextPlayTime > 0 && this.nextPlayTime < now) {
+        this.profile.underrunCount += 1;
+        this.nextPlayTime = 0;
       }
-      if (this.nextPlayTime < now + this.startLeadSeconds) {
-        this.nextPlayTime = now + this.startLeadSeconds;
+      if (this.nextPlayTime - now > this.targetLeadSeconds + this.chunkFrames / 48000) {
+        this.profile.overrunCount += 1;
       }
 
       let scheduled = 0;
@@ -287,8 +360,7 @@ export class AudioController {
         scheduled += 1;
       }
     } catch (error) {
-      this.available = false;
-      this.stats = error instanceof Error ? error.message : String(error);
+      this.fail(error);
     } finally {
       this.pumpPending = false;
     }
@@ -323,7 +395,12 @@ export class AudioController {
     const node = this.context.createBufferSource();
     node.buffer = buffer;
     node.connect(this.gain);
-    const startAt = Math.max(this.context.currentTime + this.startLeadSeconds, this.nextPlayTime);
+    // Chain onto the queued audio while there is any; the start lead is only for
+    // (re)starting from silence.
+    const currentTime = this.context.currentTime;
+    const startAt = this.nextPlayTime > currentTime
+      ? this.nextPlayTime
+      : currentTime + this.startLeadSeconds;
     node.start(startAt);
     this.nextPlayTime = startAt + usableFrames / sampleRate;
     this.profile.scheduleLeadSeconds = this.nextPlayTime - this.context.currentTime;
@@ -337,14 +414,16 @@ export class AudioController {
     const next = Math.min(1, Math.max(0, Number(value) || 0));
     this.volume = next;
     // Turning the dial up from silence implies wanting sound.
-    if (next > 0 && this.muted) this.muted = false;
-    if (next === 0) this.muted = true;
-    this.update();
+    const muted = next === 0;
+    if (muted === this.muted) this.update();
+    else void this.setMuted(muted);
     return this.volume;
   }
 
   label() {
-    return this.available ? (this.muted ? "Muted" : "Audio") : "Audio off";
+    if (!this.available) return "Audio off";
+    if (this.muted) return "Muted";
+    return this.context?.state === "running" ? "Audio" : "Audio waiting for a click";
   }
 
   causalTelemetry() {

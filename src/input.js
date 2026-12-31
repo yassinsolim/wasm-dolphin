@@ -67,20 +67,25 @@ export const DEFAULT_KEY_BINDINGS = Object.freeze({
   KeyL: "C_STICK_RIGHT"
 });
 
-const STANDARD_GAMEPAD_BUTTONS = Object.freeze({
-  0: "A",
-  1: "B",
-  2: "X",
-  3: "Y",
-  4: "L",
-  5: "R",
-  8: "Z",
-  9: "START",
-  12: "D_UP",
-  13: "D_DOWN",
-  14: "D_LEFT",
-  15: "D_RIGHT"
-});
+// Indexed by the W3C standard-mapping button number.
+const STANDARD_GAMEPAD_BUTTONS = Object.freeze([
+  "A",
+  "B",
+  "X",
+  "Y",
+  "L",
+  "R",
+  null,
+  null,
+  "Z",
+  "START",
+  null,
+  null,
+  "D_UP",
+  "D_DOWN",
+  "D_LEFT",
+  "D_RIGHT"
+]);
 
 export const DEFAULT_PAD_STATE = Object.freeze({
   mask: 0,
@@ -108,6 +113,37 @@ const GAMEPAD_STATE_FIELDS = Object.freeze([
 
 export function resolveKeyboardButton(code, bindings = DEFAULT_KEY_BINDINGS) {
   return bindings[code] ?? null;
+}
+
+const ENTER_INPUT_TYPES = new Set(["button", "checkbox", "file", "radio", "reset", "submit"]);
+
+// Whether a key press belongs to the page rather than to the game: a browser
+// shortcut, or a key that operates the control the user moved to with Tab. A
+// control left focused by a mouse click does not take keys away from the game.
+// :focus-visible cannot tell the two apart: it turns true on the first key
+// press after a click.
+export function isPageKey(event, tabNavigation) {
+  if (event.ctrlKey || event.metaKey || event.altKey) {
+    return true;
+  }
+  if (!tabNavigation) {
+    return false;
+  }
+  const { target } = event;
+  switch (target.tagName) {
+    case "SELECT":
+    case "TEXTAREA":
+      return true;
+    case "BUTTON":
+    case "A":
+    case "SUMMARY":
+      return event.code === "Enter";
+    case "INPUT":
+      if (target.type === "range") return event.code.startsWith("Arrow");
+      return ENTER_INPUT_TYPES.has(target.type) ? event.code === "Enter" : true;
+    default:
+      return false;
+  }
 }
 
 export function updatePressedSet(pressed, button, isPressed) {
@@ -161,7 +197,9 @@ export function selectPreferredGamepad(gamepads) {
     if (!gamepad) {
       continue;
     }
-    fallback ??= gamepad;
+    // Pedals and shifters have axes that rest at an extreme, which would hold
+    // a stick over. Without a single button a device is no game controller.
+    if (gamepad.buttons?.length > 0) fallback ??= gamepad;
     if (gamepad.mapping !== "standard") {
       continue;
     }
@@ -184,12 +222,16 @@ export function gamepadInputsEqual(left, right) {
     return false;
   }
 
-  for (const button of left.pressed) {
-    if (!right.pressed.has(button)) {
-      return false;
+  // Index loop and size check: this runs at 500 Hz and iterators allocate.
+  if (left.pressed.size > 0) {
+    for (const button of left.pressed) {
+      if (!right.pressed.has(button)) {
+        return false;
+      }
     }
   }
-  for (const field of GAMEPAD_STATE_FIELDS) {
+  for (let index = 0; index < GAMEPAD_STATE_FIELDS.length; index += 1) {
+    const field = GAMEPAD_STATE_FIELDS[index];
     if (left.state?.[field] !== right.state?.[field]) {
       return false;
     }
@@ -201,33 +243,43 @@ export function pressedFromGamepad(
   gamepad,
   digitalThreshold = DEFAULT_GAMEPAD_DIGITAL_DEADZONE
 ) {
-  return readGamepadInput(gamepad, digitalThreshold).pressed;
+  return readGamepadInput(gamepad, createGamepadInput(), digitalThreshold).pressed;
 }
 
+export function createGamepadInput() {
+  return { pressed: new Set(), state: { ...DEFAULT_PAD_STATE } };
+}
+
+// Overwrites and returns `target`. The 500 Hz poll passes the same scratch
+// object until something changes, so an idle pad allocates next to nothing.
+// clear() replaces the Set's backing store even when the Set is empty.
 export function readGamepadInput(
   gamepad,
+  target = createGamepadInput(),
   digitalThreshold = DEFAULT_GAMEPAD_DIGITAL_DEADZONE,
   analogDeadzone = DEFAULT_GAMEPAD_ANALOG_DEADZONE
 ) {
-  const pressed = new Set();
-  const state = { ...DEFAULT_PAD_STATE };
+  const { pressed, state } = target;
+  if (pressed.size > 0) pressed.clear();
+  Object.assign(state, DEFAULT_PAD_STATE);
 
   if (!gamepad) {
-    return { pressed, state };
+    return target;
   }
 
-  for (const [index, button] of Object.entries(STANDARD_GAMEPAD_BUTTONS)) {
-    const padButton = gamepad.buttons[Number(index)];
-    if (padButton?.pressed) {
+  const { buttons, axes } = gamepad;
+  for (let index = 0; index < STANDARD_GAMEPAD_BUTTONS.length; index += 1) {
+    const button = STANDARD_GAMEPAD_BUTTONS[index];
+    if (button && buttons[index]?.pressed) {
       pressed.add(button);
-      state.mask |= BUTTONS[button] ?? 0;
+      state.mask |= BUTTONS[button];
     }
   }
 
-  const leftTrigger = gamepad.buttons[6]?.value ?? (gamepad.buttons[4]?.pressed ? 1 : 0);
-  const rightTrigger = gamepad.buttons[7]?.value ?? (gamepad.buttons[5]?.pressed ? 1 : 0);
-  state.triggerLeft = unitToByte(leftTrigger);
-  state.triggerRight = unitToByte(rightTrigger);
+  // A shoulder button is a full trigger pull. Standard pads always report the
+  // analog trigger too, so its value (0 at rest) must not hide the button.
+  state.triggerLeft = buttons[4]?.pressed ? 0xff : unitToByte(buttons[6]?.value);
+  state.triggerRight = buttons[5]?.pressed ? 0xff : unitToByte(buttons[7]?.value);
   if (state.triggerLeft >= 0x80) {
     pressed.add("L");
     state.mask |= BUTTONS.L;
@@ -237,10 +289,13 @@ export function readGamepadInput(
     state.mask |= BUTTONS.R;
   }
 
-  if (gamepad.buttons[0]?.pressed) state.analogA = 0xff;
-  if (gamepad.buttons[1]?.pressed) state.analogB = 0xff;
+  if (buttons[0]?.pressed) state.analogA = 0xff;
+  if (buttons[1]?.pressed) state.analogB = 0xff;
 
-  const [leftX = 0, leftY = 0, rightX = 0, rightY = 0] = gamepad.axes;
+  const leftX = axes[0] ?? 0;
+  const leftY = axes[1] ?? 0;
+  const rightX = axes[2] ?? 0;
+  const rightY = axes[3] ?? 0;
   state.stickX = axisToPadByte(leftX, false, analogDeadzone);
   state.stickY = axisToPadByte(leftY, true, analogDeadzone);
   state.cStickX = axisToPadByte(rightX, false, analogDeadzone);
@@ -255,7 +310,19 @@ export function readGamepadInput(
   if (rightY <= -digitalThreshold) pressed.add("C_STICK_UP");
   if (rightY >= digitalThreshold) pressed.add("C_STICK_DOWN");
 
-  return { pressed, state };
+  return target;
+}
+
+// Combines every input source into the names shown in the UI and the pad state
+// sent to the core. The gamepad's STICK_* names are for display only: as
+// digital presses they would replace the analog position with a fixed one, both
+// here and in the core, which also acts on the STICK_* mask bits.
+export function combineInputs(keyboardPressed, touchPressed, gamepadInput = null) {
+  const digital = mergePressedSets(keyboardPressed, touchPressed);
+  return {
+    pressed: gamepadInput ? mergePressedSets(digital, gamepadInput.pressed) : digital,
+    state: inputStateFromPressed(digital, gamepadInput?.state)
+  };
 }
 
 export function mergePressedSets(...sets) {

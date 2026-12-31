@@ -72,6 +72,7 @@ export class AudioPcmProducer {
   stop() {
     if (this.timer) this.clearTimer(this.timer);
     this.timer = 0;
+    this.lastTimerAt = 0;
     this.ring = null;
     this.activeTransport = "legacy";
   }
