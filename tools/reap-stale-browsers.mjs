@@ -11,33 +11,66 @@
 // died. Signal handlers cannot do this reliably because browser.close() is
 // async and the process may be SIGKILLed.
 //
-// Deliberately conservative:
-//   - Only processes whose command line marks them as automation-launched
-//     (playwright / --remote-debugging-port / --headless). A developer's own
-//     Chrome has none of these and is never touched.
-//   - Only those older than MIN_AGE_MINUTES, so a concurrently running sibling
-//     harness is never killed. Legitimate runs finish well inside this.
+// Deliberately conservative. A browser is killed only when all of these hold:
+//   - Its command line marks it as automation-launched (a Playwright profile,
+//     --remote-debugging-pipe, or --headless). --remote-debugging-port alone is
+//     not enough: that is how a developer attaches DevTools to their own Chrome.
+//   - The process that launched it is gone. A boot-matrix over a whole library
+//     keeps one browser open for hours, so age cannot tell a live sibling
+//     harness from a leftover; a live parent can.
+//   - It is older than MIN_AGE_MINUTES.
 
 import { execFileSync } from "node:child_process";
 
 const MIN_AGE_MINUTES = 30;
+const AUTOMATION_COMMAND_LINE = /playwright|--remote-debugging-pipe|--headless/i;
+
+// `processes` is every process on the machine as { pid, parentPid, startedAt,
+// name, commandLine }, with startedAt in epoch milliseconds. Child processes of
+// a browser (--type=renderer and friends) exit with it and are not selected.
+export function selectStaleBrowsers(processes, now = Date.now()) {
+  const byPid = new Map(processes.map((entry) => [entry.pid, entry]));
+  const cutoff = now - MIN_AGE_MINUTES * 60_000;
+  return processes.filter((entry) => {
+    if (String(entry.name).toLowerCase() !== "chrome.exe") return false;
+    const commandLine = entry.commandLine || "";
+    if (!AUTOMATION_COMMAND_LINE.test(commandLine) || /\s--type=/.test(commandLine)) return false;
+    if (!(entry.startedAt < cutoff)) return false;
+    // Windows reuses process ids: a "parent" younger than the browser is an
+    // unrelated process that took over the dead launcher's id.
+    const parent = byPid.get(entry.parentPid);
+    return !parent || parent.startedAt > entry.startedAt;
+  });
+}
+
+function listProcesses() {
+  const script = `
+$ErrorActionPreference = 'Stop'
+$rows = Get-CimInstance Win32_Process | Where-Object { $_.CreationDate } | ForEach-Object {
+  [pscustomobject]@{
+    pid = $_.ProcessId
+    parentPid = $_.ParentProcessId
+    startedAt = ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds()
+    name = $_.Name
+    commandLine = $(if ($_.Name -eq 'chrome.exe') { $_.CommandLine } else { '' })
+  }
+}
+ConvertTo-Json -Compress -InputObject @($rows)
+`.trim();
+  return JSON.parse(execFileSync(
+    "powershell.exe",
+    ["-NoProfile", "-NonInteractive", "-Command", script],
+    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"], timeout: 30000 }
+  ));
+}
 
 export function reapStaleBrowsers({ quiet = false } = {}) {
   if (process.platform !== "win32") return 0;
-  const ps = `
-$cut = (Get-Date).AddMinutes(-${MIN_AGE_MINUTES})
-$stale = Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" |
-  Where-Object { $_.CommandLine -match 'playwright|--remote-debugging-port|--headless' } |
-  Where-Object { $_.CreationDate -lt $cut }
-$n = 0
-foreach ($p in $stale) { try { Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop; $n++ } catch {} }
-Write-Output $n
-`.trim();
   try {
-    const out = execFileSync("powershell.exe",
-      ["-NoProfile", "-NonInteractive", "-Command", ps],
-      { stdio: ["ignore", "pipe", "ignore"], timeout: 30000 }).toString().trim();
-    const killed = Number.parseInt(out, 10) || 0;
+    let killed = 0;
+    for (const { pid } of selectStaleBrowsers(listProcesses())) {
+      try { process.kill(pid); killed += 1; } catch { /* already gone, or not ours */ }
+    }
     if (killed && !quiet)
       console.log(`[reap] killed ${killed} orphaned automation browser(s) from a previous run`);
     return killed;

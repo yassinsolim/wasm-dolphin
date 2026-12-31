@@ -40,18 +40,22 @@ export function failWgpuRingConsumer(ring, errorCode = WGPU_CONSUMER_ERROR_UNKNO
       ring.headerI32.length <= WGPU_CONSUMER_ERROR_HEADER_INDEX) {
     return false;
   }
+  const { headerI32 } = ring;
+  if (Atomics.load(headerI32, WGPU_CONSUMER_STATE_HEADER_INDEX) !== WGPU_CONSUMER_STATE_RUNNING) {
+    return false;
+  }
+  // The producer reads the error as soon as it sees FAILED, so the error has to
+  // be in place first. Only the first failure may write it.
+  Atomics.compareExchange(
+    headerI32, WGPU_CONSUMER_ERROR_HEADER_INDEX, 0, Number(errorCode) | 0
+  );
   const previous = Atomics.compareExchange(
-    ring.headerI32,
+    headerI32,
     WGPU_CONSUMER_STATE_HEADER_INDEX,
     WGPU_CONSUMER_STATE_RUNNING,
     WGPU_CONSUMER_STATE_FAILED
   );
   if (previous !== WGPU_CONSUMER_STATE_RUNNING) return false;
-  Atomics.store(
-    ring.headerI32,
-    WGPU_CONSUMER_ERROR_HEADER_INDEX,
-    Number(errorCode) | 0
-  );
   // A producer can be sleeping on either command slots or upload bytes.
   Atomics.notify(ring.headerI32, 1);
   Atomics.notify(ring.headerI32, 3);

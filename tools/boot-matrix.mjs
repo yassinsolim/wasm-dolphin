@@ -13,6 +13,7 @@
 //
 // Classification (worst → best):
 //   mount-fail  the core never reported a mounted Dolphin disc
+//   run-error   mounted, but the harness or page failed before the window ended
 //   black       mounted, but the canvas never showed non-black pixels
 //   stalled     pixels appeared but the core stopped advancing (coreFps ~0)
 //   static      core advancing, picture not changing — parked on a dialog or
@@ -25,6 +26,7 @@
 
 import { mkdir, readdir, writeFile, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
+import { numericOption, optionValue } from "./harness-options.mjs";
 import { reapStaleBrowsers } from "./reap-stale-browsers.mjs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -33,12 +35,18 @@ const root = process.cwd();
 const args = parseArgs(process.argv.slice(2));
 const baseUrl = args.baseUrl || process.env.BASE_URL || "http://127.0.0.1:8083/";
 const libraryDir = args.library || process.env.LIBRARY || "F:/Games/Library/GameCube";
-const durationSeconds = args.duration ?? Number(process.env.DURATION || 45);
-const mountTimeoutSeconds = args.mountTimeout ?? Number(process.env.MOUNT_TIMEOUT || 120);
+const durationSeconds = numericOption("--duration/DURATION", {
+  cli: args.duration, env: process.env.DURATION, fallback: 45, above: 0,
+});
+const mountTimeoutSeconds = numericOption("--mount-timeout/MOUNT_TIMEOUT", {
+  cli: args.mountTimeout, env: process.env.MOUNT_TIMEOUT, fallback: 120, above: 0,
+});
 const videoMode = process.env.VIDEO || "software";
 const presenter = process.env.PRESENTER || "webgpu";
 const headed = process.env.HEADED === "1" || args.headed;
-const limit = args.limit ?? Number(process.env.LIMIT || 0);
+const limit = numericOption("--limit/LIMIT", {
+  cli: args.limit, env: process.env.LIMIT, fallback: 0, min: 0, integer: true,
+});
 const filter = (args.filter || process.env.FILTER || "").toLowerCase();
 const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 const outDir = args.outDir
@@ -64,17 +72,20 @@ console.log(`[boot-matrix] ${selected.length} disc(s) · ${durationSeconds}s eac
 
 const { chromium } = await importPlaywright();
 reapStaleBrowsers();
-const browser = await chromium.launch({
-  channel: process.env.BROWSER_CHANNEL || "chrome",
+const launchOptions = {
   headless: !headed,
   args: [
     "--autoplay-policy=no-user-gesture-required",
     "--enable-webgl",
     "--enable-unsafe-webgpu",
   ],
+};
+const browser = await chromium.launch({
+  ...launchOptions,
+  channel: process.env.BROWSER_CHANNEL || "chrome",
 }).catch(async (error) => {
   console.warn(`[boot-matrix] chrome channel failed (${error.message}); using bundled chromium`);
-  return chromium.launch({ headless: !headed });
+  return chromium.launch(launchOptions);
 });
 
 const results = [];
@@ -86,7 +97,7 @@ for (const [index, disc] of selected.entries()) {
   console.log(`[boot-matrix] ${label} → ${result.verdict}` +
     `${result.gameTitle ? ` · ${result.gameTitle}` : ""}` +
     `${result.gameId ? ` · ${result.gameId}` : ""}` +
-    ` · hashes=${result.distinctHashes} coreFps=${result.medianCoreFps} speed=${result.medianGameSpeed}%` +
+    ` · hashes=${result.distinctHashes} coreFps=${result.medianCoreFps ?? "—"} speed=${result.medianGameSpeed ?? "—"}%` +
     `${result.error ? ` · ${result.error}` : ""}`);
   await writeReport(); // incremental — a crash mid-run still leaves a usable table
 }
@@ -119,8 +130,8 @@ async function runOne(disc, index) {
     mountMs: null,
     firstVisibleMs: null,
     distinctHashes: 0,
-    medianCoreFps: 0,
-    medianGameSpeed: 0,
+    // medianCoreFps and medianGameSpeed stay unset until a full run measured them,
+    // so a failed run is never scored as 0% speed.
     sampleCount: 0,
   };
 
@@ -182,6 +193,11 @@ async function runOne(disc, index) {
       }
       const sample = await readSample(page, elapsed);
       samples.push(sample);
+      // Slow boots light up after the pre-run poll gives up. Only a canvas that
+      // stays dark for the whole window is "black".
+      if (result.firstVisibleMs == null && await isBright(page)) {
+        result.firstVisibleMs = Date.now() - t0;
+      }
       if (sample.visibleHash) hashes.add(sample.visibleHash);
       if (sample.gameTitle && !result.gameTitle) result.gameTitle = sample.gameTitle;
       const idMatch = /\b([A-Z0-9]{6})\b/.exec(sample.mountNote || "");
@@ -210,6 +226,7 @@ async function runOne(disc, index) {
     result.medianGameSpeed = round1(median(samples.map((s) => numeric(s.gameSpeed))));
     result.verdict = classify(result, samples);
   } catch (error) {
+    if (result.mountMs != null) result.verdict = "run-error";
     result.error = String(error.message || error).split("\n")[0];
     try { await page.screenshot({ path: path.join(shotDir, "zz-error.png") }); } catch {}
     await captureCanvas(page, path.join(shotDir, "zz-canvas-error.png"));
@@ -435,9 +452,9 @@ async function writeReport() {
     results,
   }, null, 2), "utf8");
 
-  const rows = results.map((r) => `| ${r.name} | ${r.ext} | ${r.verdict} | ` +
-    `${r.gameId || "—"} | ${r.gameTitle || "—"} | ${r.mountMs ?? "—"} | ` +
-    `${r.distinctHashes} | ${r.medianCoreFps} | ${r.medianGameSpeed} | ${r.error || ""} |`);
+  const rows = results.map((r) => `| ${tableCell(r.name)} | ${r.ext} | ${r.verdict} | ` +
+    `${r.gameId || "—"} | ${tableCell(r.gameTitle) || "—"} | ${r.mountMs ?? "—"} | ` +
+    `${r.distinctHashes} | ${r.medianCoreFps ?? "—"} | ${r.medianGameSpeed ?? "—"} | ${tableCell(r.error)} |`);
 
   const md = [
     `# Boot matrix — ${new Date().toISOString().slice(0, 10)}`,
@@ -457,6 +474,12 @@ async function writeReport() {
     ...tally().map(([verdict, count]) => `- **${verdict}**: ${count}`),
   ].join("\n");
   await writeFile(path.join(outDir, "results.md"), md, "utf8");
+}
+
+// A pipe or newline in a disc name, banner title or error would shift every
+// column after it.
+function tableCell(value) {
+  return String(value ?? "").replace(/\|/g, "\\|").replace(/\s*[\r\n]+\s*/g, " ");
 }
 
 function tally() {
@@ -554,13 +577,13 @@ function parseArgs(argv) {
   const out = { headed: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === "--library") out.library = argv[++i];
-    else if (a === "--duration") out.duration = Number(argv[++i]);
-    else if (a === "--mount-timeout") out.mountTimeout = Number(argv[++i]);
-    else if (a === "--base-url") out.baseUrl = argv[++i];
-    else if (a === "--out-dir") out.outDir = argv[++i];
-    else if (a === "--limit") out.limit = Number(argv[++i]);
-    else if (a === "--filter") out.filter = argv[++i];
+    if (a === "--library") out.library = optionValue(argv, i++);
+    else if (a === "--duration") out.duration = optionValue(argv, i++);
+    else if (a === "--mount-timeout") out.mountTimeout = optionValue(argv, i++);
+    else if (a === "--base-url") out.baseUrl = optionValue(argv, i++);
+    else if (a === "--out-dir") out.outDir = optionValue(argv, i++);
+    else if (a === "--limit") out.limit = optionValue(argv, i++);
+    else if (a === "--filter") out.filter = optionValue(argv, i++);
     else if (a === "--headed") out.headed = true;
     else throw new Error(`Unknown arg: ${a}`);
   }

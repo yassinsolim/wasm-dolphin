@@ -30,6 +30,8 @@
   "armA": {
     "name": "producer-profile-off",
     "params": {
+      "video": "wgpu",
+      "presenter": "webgpu",
       "metrics": "1",
       "wgpuprodprofile": "0"
     },
@@ -38,6 +40,8 @@
   "armB": {
     "name": "producer-profile-on",
     "params": {
+      "video": "wgpu",
+      "presenter": "webgpu",
       "metrics": "1",
       "wgpuprodprofile": "1"
     },

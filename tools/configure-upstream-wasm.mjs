@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { dirname, resolve } from "node:path";
+import { delimiter, dirname, resolve } from "node:path";
 import { sha256File, verifyWasmToolchain } from "./wasm-toolchain.mjs";
 
 const root = process.cwd();
@@ -61,6 +61,7 @@ function run(command, args, options = {}) {
     ...options
   });
 
+  if (result.error) console.error(`Could not run ${command}: ${result.error.message}`);
   if (result.error || result.status !== 0) {
     process.exit(result.status || 1);
   }
@@ -78,7 +79,7 @@ const toolchain = verifyWasmToolchain();
 const { emcc, emcmake, cmake, ninja, cargo, rustc } = toolchain.paths;
 const nagaEnvironment = {
   ...process.env,
-  PATH: `${dirname(rustc)};${dirname(emcc)};${process.env.PATH ?? ""}`,
+  PATH: [dirname(rustc), dirname(emcc), process.env.PATH ?? ""].join(delimiter),
   RUSTC: rustc,
   CARGO: cargo
 };

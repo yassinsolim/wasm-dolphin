@@ -142,8 +142,8 @@ lock as necessary but not sufficient.
 - `tools/menu-progress-validate.mjs` — depth. Drives Melee through a scripted
   route, samples HUD and canvas, captures screenshots and save-state round-trips.
 - `tools/boot-matrix.mjs` — breadth. Boots every disc in a library for a fixed
-  window and classifies each. Verdicts are `mount-fail` / `black` / `stalled` /
-  `static` / `boots`, ordered so core-liveness is judged before pixel-change —
+  window and classifies each. Verdicts are `mount-fail` / `run-error` / `black` /
+  `stalled` / `static` / `boots`, ordered so core-liveness is judged before pixel-change —
   those two disagree in both directions.
 
 Both read the emulator's own counters, so a surprising verdict should be checked

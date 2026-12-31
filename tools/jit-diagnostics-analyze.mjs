@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
@@ -492,6 +493,7 @@ async function main(argv) {
   if (!args.summary) throw new Error("Usage: --summary <summary.json> [--console <console.log>] [--out <result.json>]");
   const summary = JSON.parse(await readFile(args.summary, "utf8"));
   const helper = findMostDiagnosticHelper(summary);
+  if (!helper) throw new Error(`${args.summary} has no WASM JIT helper counters to analyze`);
   const timingProfile = findMostDiagnosticTimingProfile(summary);
   const consoleText = args.console ? await readFile(args.console, "utf8") : "";
   const result = classifyJitDiagnostics(helper, consoleText, timingProfile);
@@ -581,7 +583,8 @@ function correlatedAttributionScore(slice) {
   return (slice.throttleSite ? 1 : 0) + (slice.dvdCompletion?.totalUs ? 1 : 0);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Node resolves links in import.meta.url but not in argv[1].
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   main(process.argv.slice(2)).catch((error) => {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;
