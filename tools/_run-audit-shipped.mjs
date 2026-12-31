@@ -12,9 +12,14 @@ process.env.FORCEJIT = process.env.FORCEJIT || "1";
 process.env.JITWARMUP = process.env.JITWARMUP || "700";
 process.env.DURATION = process.env.DURATION || "90";
 process.env.BASE_URL = process.env.BASE_URL || "http://127.0.0.1:8081/";
+// Drop inherited JIT levers, so the run (and the prebuilt JIT cache built from
+// it) uses the shipped defaults. SMEARCOMPILE stays: _probe-runloop.mjs sets it.
 delete process.env.DISABLE;
+delete process.env.REDISPATCH;
 delete process.env.BLOCKMERGE;
 delete process.env.REGALLOC;
+delete process.env.SHORTPREFIX;
+delete process.env.FASTMEMHOIST;
 
 process.argv = [
   process.argv[0],

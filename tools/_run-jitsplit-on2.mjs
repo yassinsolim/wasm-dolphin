@@ -10,6 +10,7 @@ process.env.JITWARMUP = "700";
 process.env.DURATION = "170";
 process.env.BASE_URL = "http://127.0.0.1:8081/";
 delete process.env.DISABLE; // redispatch ENABLED (default)
+delete process.env.REDISPATCH; // an inherited 0 would test OFF vs OFF
 
 process.argv = [
   process.argv[0],

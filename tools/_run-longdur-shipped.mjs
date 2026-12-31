@@ -11,8 +11,14 @@ process.env.FORCEJIT = process.env.FORCEJIT || "1";
 process.env.JITWARMUP = process.env.JITWARMUP || "700";
 process.env.DURATION = process.env.DURATION || "660"; // 11 min (60s warmup + 600s battle)
 process.env.BASE_URL = process.env.BASE_URL || "http://127.0.0.1:8081/";
+// Shipped defaults: drop every inherited JIT lever.
 delete process.env.DISABLE;
-delete process.env.BLOCKMERGE; // shipped default
+delete process.env.REDISPATCH;
+delete process.env.BLOCKMERGE;
+delete process.env.REGALLOC;
+delete process.env.SHORTPREFIX;
+delete process.env.SMEARCOMPILE;
+delete process.env.FASTMEMHOIST;
 
 process.argv = [
   process.argv[0],

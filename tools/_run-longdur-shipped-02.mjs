@@ -9,8 +9,14 @@ process.env.FORCEJIT = "1";
 process.env.JITWARMUP = "700";
 process.env.DURATION = "660";
 process.env.BASE_URL = "http://127.0.0.1:8081/";
+// Shipped defaults: drop every inherited JIT lever.
 delete process.env.DISABLE;
+delete process.env.REDISPATCH;
 delete process.env.BLOCKMERGE;
+delete process.env.REGALLOC;
+delete process.env.SHORTPREFIX;
+delete process.env.SMEARCOMPILE;
+delete process.env.FASTMEMHOIST;
 
 process.argv = [
   process.argv[0],
