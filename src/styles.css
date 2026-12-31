@@ -1075,8 +1075,9 @@ body.panel-hidden .workspace {
 /* ---- Transport condensed into the console footer -------------------- */
 
 /* Inside the footer the transport loses its own well and border: the bezel is
-   already the container. Keys shrink to icon size and the row scrolls rather
-   than wrapping, so the footer stays one line at narrow widths. */
+   already the container. Keys shrink to icon size and stay on one line. The
+   row must not be a scroll container while it fits: that clips the tooltips
+   above the keys and the keyboard focus outline. */
 .crt-footer .transport {
   background: none;
   border: 0;
@@ -1084,8 +1085,17 @@ body.panel-hidden .workspace {
   padding: 0;
   gap: 6px;
   flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
+}
+
+/* Narrower than this the keys no longer fit, so the row scrolls. The padding
+   keeps the 2px + 2px focus outline inside the scrollport. */
+@media (max-width: 640px) {
+  .crt-footer .transport {
+    margin: -4px;
+    padding: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
 }
 
 .crt-footer .transport::-webkit-scrollbar { display: none; }

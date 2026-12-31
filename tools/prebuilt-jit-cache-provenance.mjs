@@ -17,7 +17,7 @@ function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-async function writeFileAtomic(filePath, contents) {
+export async function writeFileAtomic(filePath, contents) {
   const temporaryPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
   try {
     await writeFile(temporaryPath, contents, { flag: "wx" });

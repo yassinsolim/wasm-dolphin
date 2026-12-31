@@ -16,6 +16,7 @@ std::uint32_t g_frame = 0;
 std::uint32_t g_input_mask = 0;
 std::uint32_t g_saved_frame = 0;
 std::uint32_t g_saved_input_mask = 0;
+bool g_has_saved_state = false;
 std::uint64_t g_disc_size = 0;
 char g_game_id[8] = "NO-DISC";
 char g_game_title[128] = "Native WebAssembly core";
@@ -147,6 +148,8 @@ int MountDisc(const char* path)
   parse_gamecube_header(file, path);
   std::fclose(file);
 
+  // A state belongs to the disc it was taken on.
+  g_has_saved_state = false;
   g_frame = 0;
   draw_native_boot_frame();
   return 1;
@@ -194,12 +197,13 @@ int SaveState(int slot)
 
   g_saved_frame = g_frame;
   g_saved_input_mask = g_input_mask;
+  g_has_saved_state = true;
   return 1;
 }
 
 int LoadState(int slot)
 {
-  if (slot != 0)
+  if (slot != 0 || !g_has_saved_state)
   {
     return 0;
   }
