@@ -152,8 +152,8 @@
     {
       "path": "src/upstream-main-thread-adapter.js",
       "hashMode": "lf-normalized",
-      "size": 20246,
-      "sha256": "bd719473098f192545148df4733ec9539bd4300e19753c5e04098d1484312133"
+      "size": 20475,
+      "sha256": "1bec0048c90b5f00504f92a0536b87a7296496a942c4da5102b8103acaa1da6b"
     },
     {
       "path": "src/upstream-worker-adapter.js",
@@ -242,8 +242,8 @@
     {
       "path": "src/wgpu-resource-generation-tracker.js",
       "hashMode": "lf-normalized",
-      "size": 26723,
-      "sha256": "9e471bb98eb7cbff4631e597d82e1d9f3720b05dd9029f23b71fe5229a77f290"
+      "size": 26732,
+      "sha256": "e896be1e90ffc35546d414764264f0c68b745805080ef2609dfa917b80cde7fa"
     },
     {
       "path": "src/wgpu-semantic-parity-sink.js",
@@ -314,8 +314,8 @@
     {
       "path": "src/wgpu-ubo-compute-reconstruction.js",
       "hashMode": "lf-normalized",
-      "size": 22717,
-      "sha256": "d70ee7357fd8ab3c0d1ced427c6b561e35fc94b14ed258f4fd79ff11a0652c3a"
+      "size": 22853,
+      "sha256": "c8aec8802b39abdf86829cd55ad6d48e36e468476f5829d918f2e1e1c92bd992"
     },
     {
       "path": "src/wgpu-renderer-runtime.js",
