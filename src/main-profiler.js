@@ -416,9 +416,15 @@ export class MainThreadProfiler {
       try { o.disconnect(); } catch {}
     }
     this._observers = [];
-    if (this._rafId) cancelAnimationFrame(this._rafId);
-    if (this._printTimer) clearInterval(this._printTimer);
-    if (this._hudTimer) clearInterval(this._hudTimer);
+    cancelAnimationFrame(this._rafId);
+    clearInterval(this._printTimer);
+    clearInterval(this._hudTimer);
+    // Zero the handles: interval/rAF ids are recycled by the engine, so a
+    // second stop() must not cancel an id that now belongs to someone else.
+    this._rafId = 0;
+    this._printTimer = 0;
+    this._hudTimer = 0;
+    this._hud = null;
   }
 }
 

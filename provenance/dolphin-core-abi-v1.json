@@ -122,8 +122,8 @@
     {
       "path": "src/main-profiler.js",
       "hashMode": "lf-normalized",
-      "size": 16968,
-      "sha256": "9301ee171741924eeb07409d783858d44f85e2fea510cfc05c939e5df1b762a8"
+      "size": 17154,
+      "sha256": "2cdbeffb419bbccf5fc88cfe2ad8777bbdb378e4a851a29662b167e8628c3c65"
     },
     {
       "path": "src/presentation-pacing.js",
