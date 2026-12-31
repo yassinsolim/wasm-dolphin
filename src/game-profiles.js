@@ -52,20 +52,25 @@ export const GAME_PROFILES = {
   SOUE01: { renderer: "software", why: "hardware unverified in gameplay; no Wii Remote input yet" }
 };
 
-// Where the GameCube disc header (and so the 6-character game id) sits in each
-// container this project accepts. Verified by inspecting real files rather than
-// assumed from format docs:
+// Where the disc header (and so the 6-character game id) sits in each container
+// this project accepts. The first three were verified by inspecting real files;
+// WBFS follows the layout Dolphin's WbfsBlob reader uses:
 //
 //   .iso / .nkit.iso  raw disc image, header at 0
 //   .rvz             RVZ container, magic "RVZ\x01", copy of the disc header at 0x58
 //   .ciso            CISO container, magic "CISO", 0x8000 header then payload
+//   .wbfs            WBFS container, magic "WBFS", copy of the disc header in the
+//                    second hd sector; byte 8 is log2 of the hd sector size
 //
 // GCZ and WIA are accepted by the core but are not probed here; they simply get
 // no profile, which is the safe outcome.
 const ID_PROBES = [
-  { offset: 0x0, magic: null },
-  { offset: 0x58, magic: { at: 0, bytes: "RVZ" } },
-  { offset: 0x8000, magic: { at: 0, bytes: "CISO" } }
+  { offset: () => 0x0, magic: null },
+  { offset: () => 0x58, magic: { at: 0, bytes: "RVZ" } },
+  { offset: () => 0x8000, magic: { at: 0, bytes: "CISO" } },
+  // 2 ** n, not 1 << n: a shift wraps at 32 and would turn a corrupt sector size
+  // into a plausible offset.
+  { offset: (head) => 2 ** new Uint8Array(head)[8], magic: { at: 0, bytes: "WBFS" } }
 ];
 
 const ID_PATTERN = /^[A-Z0-9]{6}$/;
@@ -93,12 +98,14 @@ export async function readGameId(file) {
     // One read covering every probe offset, rather than several range reads.
     const head = await file.slice(0, 0x8010).arrayBuffer();
     for (const probe of ID_PROBES) {
-      if (probe.offset + 6 > head.byteLength) continue;
       if (probe.magic) {
+        if (probe.magic.at + probe.magic.bytes.length > head.byteLength) continue;
         const seen = readAscii(head, probe.magic.at, probe.magic.bytes.length);
         if (seen !== probe.magic.bytes) continue;
       }
-      const id = readAscii(head, probe.offset, 6);
+      const offset = probe.offset(head);
+      if (!(offset + 6 <= head.byteLength)) continue;
+      const id = readAscii(head, offset, 6);
       if (ID_PATTERN.test(id)) return id;
     }
   } catch {
