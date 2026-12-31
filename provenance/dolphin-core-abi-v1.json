@@ -44,14 +44,14 @@
     {
       "path": "src/app.js",
       "hashMode": "lf-normalized",
-      "size": 48697,
-      "sha256": "0a6c2ffeda21cf0966b37292c39848848198127b83e059c61bb4d03d9e9e6cfc"
+      "size": 49703,
+      "sha256": "248fa4608e333f88b0ef1b35a38ddddd8845d2cc7e21f31b141e7228e17cc2b5"
     },
     {
       "path": "src/audio.js",
       "hashMode": "lf-normalized",
-      "size": 13055,
-      "sha256": "66a0273c05c49987cb20bf9801e0605a6b56b708aae8e27331049145eac7a943"
+      "size": 15889,
+      "sha256": "5c187af4e0bfa991d9604ed2d0e30ef585d46da50f6ba9be2e752f6e677bcc7c"
     },
     {
       "path": "src/audio-pcm-ring.js",
@@ -62,8 +62,8 @@
     {
       "path": "src/audio-pcm-producer.js",
       "hashMode": "lf-normalized",
-      "size": 5434,
-      "sha256": "6b5f8dc493d25212d7dc5f1753ee69e6006b66603312d1a4730cd48e3eb37225"
+      "size": 5460,
+      "sha256": "bf2d1067b4fd07762a254b9f3f56df20473867e047dcf5c0d52a66c2ab3f648a"
     },
     {
       "path": "src/audio-worklet-processor.js",
@@ -80,8 +80,8 @@
     {
       "path": "src/core-host.js",
       "hashMode": "lf-normalized",
-      "size": 65547,
-      "sha256": "9b40c4f53484b1cc0ba8a87d52de9d14be357cbf41e887fb9984bb9beeb3ef72"
+      "size": 66162,
+      "sha256": "2dbd029744499275cf6a8c6790737a0b8b6ba8653545e123d0ad7d494cc7da53"
     },
     {
       "path": "src/diagnostic-log-filter.js",
@@ -158,8 +158,8 @@
     {
       "path": "src/upstream-worker-adapter.js",
       "hashMode": "lf-normalized",
-      "size": 41656,
-      "sha256": "de15d26f0586ad7864472fdea784d934d63f2790993967780cccf2a7ae638aa4"
+      "size": 43961,
+      "sha256": "906c6212374c55fd2d6793d4be0fb24105e00b109306b2a64837ad7906a53c8a"
     },
     {
       "path": "src/upstream-worker-protocol.js",
