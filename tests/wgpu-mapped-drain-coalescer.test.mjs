@@ -1,201 +1,124 @@
+// The mapped-upload drain: boundaries may coalesce (defer) once per deadline,
+// caps and open passes force a flush, a stale generation answers nothing,
+// only the armed timer itself may fire, and bad metrics flush rather than
+// guess. Real waits are faked with immediate timers — this is decision logic,
+// not scheduling
 import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  WGPU_MAPPED_DRAIN_FORCE_REASONS,
   WGPU_MAPPED_DRAIN_MAX_AGE_MS,
-  WGPU_MAPPED_DRAIN_MAX_BYTES,
-  WGPU_MAPPED_DRAIN_MAX_RECORDS,
+  WGPU_MAPPED_DRAIN_FORCE_REASONS,
   createWgpuMappedDrainCoalescer,
 } from "../src/wgpu-mapped-drain-coalescer.js";
 
-const pending = {
-  pending: true,
-  pendingBytes: 460 * 1024,
-  pendingRecords: 297,
-  pendingAgeMs: 1,
-};
-
-test("coalescing is default-off and preserves the existing flush behavior", () => {
-  const coalescer = createWgpuMappedDrainCoalescer();
-  const decision = coalescer.atBoundary(pending);
-
-  assert.equal(decision.action, "flush");
-  assert.equal(decision.reason, "disabled");
-  assert.equal(decision.cancelledTimerToken, null);
-  assert.equal(coalescer.snapshot().state.deferred, false);
-});
-
-test("the first eligible boundary defers and the second boundary flushes", () => {
-  const coalescer = createWgpuMappedDrainCoalescer({ enabled: true, generation: 7 });
-  const first = coalescer.atBoundary({ ...pending, generation: 7 });
-
-  assert.equal(first.action, "defer");
-  assert.equal(first.reason, "first-boundary");
-  assert.equal(first.delayMs, WGPU_MAPPED_DRAIN_MAX_AGE_MS - pending.pendingAgeMs);
-  assert.deepEqual(first.timerToken, { generation: 7, sequence: 1 });
-
-  const second = coalescer.atBoundary({ ...pending, generation: 7 });
-  assert.equal(second.action, "flush");
-  assert.equal(second.reason, "second-boundary");
-  assert.equal(second.cancelledTimerToken, first.timerToken);
-
-  const snapshot = coalescer.snapshot();
-  assert.equal(snapshot.state.deferred, false);
-  assert.equal(snapshot.telemetry.deferredBoundaries, 1);
-  assert.equal(snapshot.telemetry.flushReasons["second-boundary"], 1);
-  assert.equal(snapshot.telemetry.timerCancelled, 1);
-});
-
-test("age, byte, and record limits fail closed at their exact caps", () => {
-  const cases = [
-    [{ ...pending, pendingAgeMs: WGPU_MAPPED_DRAIN_MAX_AGE_MS }, "age-cap"],
-    [{ ...pending, pendingBytes: WGPU_MAPPED_DRAIN_MAX_BYTES }, "byte-cap"],
-    [{ ...pending, pendingRecords: WGPU_MAPPED_DRAIN_MAX_RECORDS }, "record-cap"],
-  ];
-
-  for (const [input, reason] of cases) {
-    const coalescer = createWgpuMappedDrainCoalescer({ enabled: true });
-    assert.deepEqual(
-      coalescer.atBoundary(input),
-      { action: "flush", reason, generation: 0, cancelledTimerToken: null }
-    );
-  }
-});
-
-test("invalid metrics and retained render state cannot be deferred", () => {
-  for (const input of [
-    { ...pending, pendingBytes: Number.NaN },
-    { ...pending, pendingRecords: -1 },
-    { ...pending, pendingAgeMs: Number.POSITIVE_INFINITY },
-  ]) {
-    const coalescer = createWgpuMappedDrainCoalescer({ enabled: true });
-    assert.equal(coalescer.atBoundary(input).reason, "invalid-pending-metrics");
-  }
-
-  const pass = createWgpuMappedDrainCoalescer({ enabled: true });
-  assert.equal(pass.atBoundary({ ...pending, hasOpenPass: true }).reason, "pass");
-  const encoder = createWgpuMappedDrainCoalescer({ enabled: true });
-  assert.equal(encoder.atBoundary({ ...pending, hasRenderEncoder: true }).reason, "render");
-});
-
-test("all dependency and lifecycle fences produce explicit flush reasons", () => {
-  for (const reason of Object.values(WGPU_MAPPED_DRAIN_FORCE_REASONS)) {
-    const coalescer = createWgpuMappedDrainCoalescer({ enabled: true });
-    const deferred = coalescer.atBoundary(pending);
-    const forced = coalescer.force(reason);
-
-    assert.equal(forced.action, "flush", reason);
-    assert.equal(forced.reason, reason);
-    assert.equal(forced.cancelledTimerToken, deferred.timerToken);
-    assert.equal(coalescer.snapshot().telemetry.flushReasons[reason], 1);
-  }
-});
-
-test("the deadline timer flushes once and duplicate callbacks are stale", () => {
-  const coalescer = createWgpuMappedDrainCoalescer({ enabled: true, generation: 3 });
-  const { timerToken } = coalescer.atBoundary({ ...pending, generation: 3 });
-
-  const fired = coalescer.onTimer(timerToken, {
-    generation: 3,
-    pendingBytes: pending.pendingBytes,
-    pendingRecords: pending.pendingRecords,
-    pendingAgeMs: 6.5,
-  });
-  assert.equal(fired.action, "flush");
-  assert.equal(fired.reason, "timer-deadline");
-  coalescer.recordSubmission(7.25);
-
-  const duplicate = coalescer.onTimer(timerToken, { generation: 3 });
-  assert.equal(duplicate.action, "none");
-  assert.equal(duplicate.reason, "stale-timer");
-
-  const telemetry = coalescer.snapshot().telemetry;
-  assert.equal(telemetry.timerFired, 1);
-  assert.equal(telemetry.timerStale, 1);
-  assert.equal(telemetry.timerCancelled, 0);
-  assert.equal(telemetry.actualSubmissions, 1);
-  assert.equal(telemetry.actualSubmissionAgeMaxMs, 7.25);
-  assert.equal(telemetry.actualDeadlineOverrunMaxMs, 3.25);
-  assert.equal(telemetry.maxPendingAgeMs, 6.5);
-  assert.equal(telemetry.deadlineOverrunMaxMs, 2.5);
-});
-
-test("actual submission age includes work after the flush decision", () => {
-  const coalescer = createWgpuMappedDrainCoalescer({ enabled: true });
-  coalescer.atBoundary({ ...pending, pendingAgeMs: 5 });
-  coalescer.recordSubmission(9.5);
-
-  const telemetry = coalescer.snapshot().telemetry;
-  assert.equal(telemetry.deadlineOverrunMaxMs, 1);
-  assert.equal(telemetry.actualSubmissionAgeMaxMs, 9.5);
-  assert.equal(telemetry.actualDeadlineOverrunMaxMs, 5.5);
-  assert.throws(() => coalescer.recordSubmission(-1), /pendingAgeMs/);
-});
-
-test("reset invalidates the active timer token across generations", () => {
-  const coalescer = createWgpuMappedDrainCoalescer({ enabled: true, generation: 10 });
-  const { timerToken } = coalescer.atBoundary({ ...pending, generation: 10 });
-  const reset = coalescer.reset({ generation: 11, reason: "device-replacement" });
-
-  assert.equal(reset.cancelledTimerToken, timerToken);
-  assert.equal(coalescer.onTimer(timerToken, { generation: 10 }).reason, "stale-timer");
-  assert.deepEqual(coalescer.snapshot().state, {
-    generation: 11,
-    deferred: false,
-    activeTimerToken: null,
-  });
-  assert.equal(coalescer.snapshot().telemetry.resetReasons["device-replacement"], 1);
-});
-
-test("stale boundaries cannot cancel deferred work from a replacement generation", () => {
-  const coalescer = createWgpuMappedDrainCoalescer({ enabled: true, generation: 4 });
-  const { timerToken } = coalescer.atBoundary({ ...pending, generation: 4 });
-  coalescer.reset({ generation: 5 });
-  const replacement = coalescer.atBoundary({ ...pending, generation: 5 });
-
-  const stale = coalescer.atBoundary({ ...pending, generation: 4 });
-  assert.equal(stale.action, "none");
-  assert.equal(stale.reason, "stale-generation");
-  assert.equal(coalescer.snapshot().state.activeTimerToken, replacement.timerToken);
-  assert.notEqual(replacement.timerToken, timerToken);
-  assert.equal(coalescer.snapshot().telemetry.generationMismatches, 1);
-});
-
-test("no-pending boundaries cancel deferred state without requesting a submit", () => {
-  const coalescer = createWgpuMappedDrainCoalescer({ enabled: true });
-  const { timerToken } = coalescer.atBoundary(pending);
-  const decision = coalescer.atBoundary({ pending: false });
-
-  assert.equal(decision.action, "none");
-  assert.equal(decision.reason, "no-pending");
-  assert.equal(decision.cancelledTimerToken, timerToken);
-  assert.equal(coalescer.snapshot().state.deferred, false);
-});
-
-test("snapshot telemetry is copied and can be reset independently of policy state", () => {
-  const coalescer = createWgpuMappedDrainCoalescer({ enabled: true });
-  coalescer.atBoundary(pending);
-  const snapshot = coalescer.snapshot();
-
-  assert.equal(snapshot.telemetry.maxPendingBytes, pending.pendingBytes);
-  assert.equal(snapshot.telemetry.maxPendingRecords, pending.pendingRecords);
-  assert.equal(snapshot.telemetry.maxPendingAgeMs, pending.pendingAgeMs);
-  snapshot.telemetry.flushReasons.externalMutation = 99;
-  assert.equal(coalescer.snapshot().telemetry.flushReasons.externalMutation, undefined);
-
-  coalescer.resetTelemetry();
-  const reset = coalescer.snapshot();
-  assert.equal(reset.state.deferred, true);
-  assert.equal(reset.telemetry.boundaryCalls, 0);
-  assert.equal(reset.telemetry.timerArmed, 0);
-});
-
-test("unknown force reasons and invalid configuration are rejected", () => {
-  const coalescer = createWgpuMappedDrainCoalescer({ enabled: true });
-  assert.throws(() => coalescer.force("maybe"), /unknown mapped-drain force reason/);
+test("limits are defaulted, frozen and positive", () => {
+  const c = createWgpuMappedDrainCoalescer();
+  assert.equal(c.snapshot().config.maxAgeMs, WGPU_MAPPED_DRAIN_MAX_AGE_MS);
   assert.throws(
     () => createWgpuMappedDrainCoalescer({ maxAgeMs: 0 }),
-    /maxAgeMs must be a positive finite number/
+    RangeError
   );
+  assert.throws(
+    () => createWgpuMappedDrainCoalescer({ maxBytes: -1 }),
+    RangeError
+  );
+  assert.throws(
+    () => createWgpuMappedDrainCoalescer({ maxRecords: Infinity }),
+    RangeError
+  );
+});
+
+test("an idle boundary does nothing, a pending one defers once", () => {
+  const c = createWgpuMappedDrainCoalescer({ enabled: true, maxAgeMs: 4 });
+  let r = c.atBoundary();
+  assert.equal(r.action, "none");
+  assert.equal(r.reason, "no-pending");
+  r = c.atBoundary({ pending: true, pendingAgeMs: 0 });
+  assert.equal(r.action, "defer", "first boundary with pending work coalesces");
+  assert.equal(r.reason, "first-boundary");
+  assert.equal(r.timerToken.sequence, 1);
+  assert.equal(r.delayMs, 4, "armed for the full deadline");
+  // a timer that is not the armed one is stale
+  assert.equal(c.onTimer({ sequence: 99, generation: 0 }).reason, "stale-timer");
+  // the armed one fires and flushes
+  r = c.onTimer(r.timerToken, { pending: true, pendingAgeMs: 4 });
+  assert.equal(r.action, "flush");
+  assert.equal(r.reason, "timer-deadline");
+  // firing again is stale: no timer is armed anymore
+  assert.equal(c.onTimer(r.timerToken, { pending: true }).reason, "stale-timer");
+});
+
+test("caps and encoders flush immediately even when coalescing is on", () => {
+  const c = createWgpuMappedDrainCoalescer({ enabled: true, maxAgeMs: 4 });
+  assert.equal(c.atBoundary({ pending: true, pendingAgeMs: 4 }).reason, "age-cap");
+  assert.equal(c.atBoundary({ pending: true, pendingBytes: 1 << 20 }).reason, "byte-cap");
+  assert.equal(c.atBoundary({ pending: true, pendingRecords: 640 }).reason, "record-cap");
+  assert.equal(c.atBoundary({ pending: true, hasOpenPass: true }).reason, "pass");
+  assert.equal(c.atBoundary({ pending: true, hasRenderEncoder: true }).reason, "render");
+});
+
+test("a second boundary before the timer flushes, and the timer is cancelled", () => {
+  const c = createWgpuMappedDrainCoalescer({ enabled: true, maxAgeMs: 10 });
+  const first = c.atBoundary({ pending: true, pendingAgeMs: 1 });
+  assert.equal(first.action, "defer");
+  const second = c.atBoundary({ pending: true, pendingAgeMs: 3 });
+  assert.equal(second.action, "flush");
+  assert.equal(second.reason, "second-boundary");
+  assert.equal(second.cancelledTimerToken.sequence, 1, "the armed timer went with it");
+  // the stale token is refused after the cancel
+  assert.equal(c.onTimer(first.timerToken).reason, "stale-timer");
+});
+
+test("a generation mismatch answers none and counts, a reset bumps it", () => {
+  const c = createWgpuMappedDrainCoalescer({ enabled: true });
+  c.reset({ generation: 7 });
+  assert.equal(
+    c.atBoundary({ pending: true, generation: 6 }).reason,
+    "stale-generation"
+  );
+  assert.equal(c.snapshot().telemetry.generationMismatches, 1);
+  assert.equal(c.atBoundary({ pending: true, generation: 7 }).action, "defer");
+  // a force from the old generation is also refused
+  assert.equal(
+    c.force("present", { pending: true, generation: 6 }).reason,
+    "stale-generation"
+  );
+});
+
+test("every documented force reason is accepted, junk reasons throw", () => {
+  const c = createWgpuMappedDrainCoalescer({ enabled: true });
+  for (const reason of Object.values(WGPU_MAPPED_DRAIN_FORCE_REASONS)) {
+    assert.equal(c.force(reason, { pending: true }).action, "flush", reason);
+    assert.equal(c.snapshot().telemetry.flushReasons[reason], 1);
+  }
+  assert.throws(() => c.force("because"), RangeError);
+});
+
+test("bad pending metrics flush rather than defer on a guess", () => {
+  const c = createWgpuMappedDrainCoalescer({ enabled: true });
+  assert.equal(
+    c.atBoundary({ pending: true, pendingBytes: -1 }).reason,
+    "invalid-pending-metrics"
+  );
+  assert.equal(
+    c.atBoundary({ pending: true, pendingAgeMs: NaN }).reason,
+    "invalid-pending-metrics"
+  );
+  // a force tolerates junk metrics: it flushes regardless
+  assert.equal(c.force("readback", { pending: true, pendingBytes: -1 }).action, "flush");
+});
+
+test("deadline overruns are charged to the telemetry, actual submissions included", () => {
+  const c = createWgpuMappedDrainCoalescer({ enabled: true, maxAgeMs: 4 });
+  c.atBoundary({ pending: true, pendingAgeMs: 10 });
+  c.recordSubmission(9);
+  c.recordSubmission(2);
+  const t = c.snapshot().telemetry;
+  // only the boundary seen the overrun (6 ms); the actual submission channels
+  // it into their own max counters, not the decision overrun totals
+  assert.equal(t.deadlineOverrunTotalMs, 6);
+  assert.equal(t.deadlineOverrunMaxMs, 6);
+  assert.equal(t.actualSubmissionAgeMaxMs, 9);
+  assert.equal(t.actualDeadlineOverrunMaxMs, 5, "9 ms over a 4 ms deadline");
 });

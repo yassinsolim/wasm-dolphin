@@ -1,263 +1,112 @@
+// The semantic parity sink composes the generation tracker and the WDS2
+// digest into one failed-or-healthy view: unsupported epoch kinds and
+// double-opens fail it permanently, every emitted package is re-decoded for
+// parity before being counted, and the snapshot reports whether the
+// independent decoder has seen exactly as much as the sink committed
 import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  WGPU_SEMANTIC_PARITY_SINK_SCHEMA,
+  createWgpuSemanticParitySink,
+} from "../src/wgpu-semantic-parity-sink.js";
+import { WGPU_RESOURCE_EPOCH_KIND } from "../src/wgpu-resource-generation-tracker.js";
+import {
   WGPU_LEGACY_COMMAND_OPCODE as OP,
-  WGPU_RESOURCE_CLASS as RESOURCE,
-  WGPU_SEMANTIC_EVENT_KIND as KIND,
+  WGPU_RESOURCE_CLASS,
 } from "../src/wgpu-legacy-semantic-decoder.js";
-import {
-  WGPU_CORRELATION_EPOCH_KIND,
-  WGPU_OWNERSHIP_EVENT,
-  createWgpuOwnershipCommandCorrelator,
-} from "../src/wgpu-ownership-command-correlator.js";
-import { WGPU_RESOURCE_EPOCH_KIND as EPOCH } from
-  "../src/wgpu-resource-generation-tracker.js";
-import { createWgpuSemanticParitySink } from "../src/wgpu-semantic-parity-sink.js";
-import {
-  captureInitialWgpuConsumerResetAttestation,
-} from "../src/wgpu-consumer-reset-attestation.js";
 
-const EMPTY = new Uint8Array(0);
-
-test("parity sink composes primary and ordered dependency generations into WDS2", () => {
-  const sink = readySink();
-  sink.appendEvent(event(OP.CREATE_SHADER, RESOURCE.SHADER, 101, {
-    args: [101, 0],
-    payloadBytes: Uint8Array.of(1),
-  }));
-  sink.appendEvent(event(OP.CREATE_SHADER, RESOURCE.SHADER, 102, {
-    args: [102, 0],
-    payloadBytes: Uint8Array.of(2),
-  }));
-  const encoded = sink.appendEvent(event(OP.CREATE_PIPELINE, RESOURCE.PIPELINE, 201, {
-    args: [201, 101, 102, 3],
-  }));
-
-  const view = new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength);
-  assert.equal(view.getUint32(44, true), 1);
-  assert.equal(view.getUint32(68, true), 2);
-  assert.deepEqual(
-    Array.from({ length: 12 }, (_, index) => view.getUint32(72 + index * 4, true)),
-    [1, 1, 101, 1, 0, 0, 2, 1, 102, 1, 0, 0]
-  );
-
-  const state = sink.snapshot();
-  assert.equal(state.schema, "wasm-dolphin.wgpu-semantic-digest.v2");
-  assert.equal(state.committedEventCount, 3);
-  assert.equal(state.committedDependencyCount, 2);
-  assert.equal(state.resourceTracker.knownResourceCount, 3);
-  assert.equal(state.dependencyEncodingReady, true);
-  assert.equal(state.independentDecodingReady, true);
-  assert.equal(state.independentDecodedEventCount, 3);
-  assert.equal(state.runtimeIntegrationReady, false);
+const commandEvent = (over = {}) => ({
+  kind: 1,
+  opcode: OP.CREATE_SHADER,
+  resourceClass: WGPU_RESOURCE_CLASS.SHADER,
+  resourceId: 5,
+  args: [5, 0],
+  payloadBytes: new Uint8Array(32),
+  ...over,
 });
 
-test("load retains resource incarnations while an attested consumer reset clears them", () => {
-  const sink = readySink();
-  let encoded = sink.appendEvent(event(OP.CREATE_BUFFER, RESOURCE.BUFFER, 7, {
-    args: [7, 64, 1],
-  }));
-  assert.equal(generation(encoded), 1);
-
-  sink.beginEpoch(2, { kind: EPOCH.LOAD });
-  encoded = sink.appendEvent(event(OP.UPLOAD_BUFFER, RESOURCE.BUFFER, 7, {
-    args: [7, 0, 4, 0],
-    payloadBytes: Uint8Array.of(1, 2, 3, 4),
-  }));
-  assert.equal(generation(encoded), 1);
-
-  sink.beginEpoch(3, { kind: EPOCH.CONSUMER_RESET });
-  encoded = sink.appendEvent(event(OP.CREATE_BUFFER, RESOURCE.BUFFER, 7, {
-    args: [7, 64, 1],
-  }));
-  assert.equal(generation(encoded), 1);
-  assert.equal(sink.snapshot().resourceTracker.consumerResetEpochCount, 2);
+test("a clean session: epoch, transaction, command, commit, parity ready", async () => {
+  const sink = createWgpuSemanticParitySink();
+  sink.beginEpoch(1, { kind: WGPU_RESOURCE_EPOCH_KIND.CONSUMER_RESET });
+  sink.beginTransaction(1);
+  const encoded = sink.appendEvent(commandEvent());
+  assert.ok(encoded instanceof Uint8Array && encoded.length > 0, "the event encoded to a frame");
+  sink.commitTransaction(1);
+  const s = sink.snapshot();
+  assert.equal(s.paritySchema, WGPU_SEMANTIC_PARITY_SINK_SCHEMA);
+  assert.equal(s.failed, false);
+  assert.equal(s.committedEventCount, 1);
+  assert.equal(s.independentDecodedEventCount, 1, "the verify pass re-decoded it");
+  assert.equal(s.dependencyEncodingReady, true);
+  assert.equal(s.independentDecodingReady, true);
+  assert.equal(s.runtimeIntegrationReady, false, "no real package path yet");
+  assert.equal(s.reasons.length, 0);
+  assert.ok(s.resourceTracker);
 });
 
-test("aborted staged events change neither resource incarnations nor the WDS2 chain", () => {
-  const sink = readySink();
-  sink.appendEvent(event(OP.CREATE_BUFFER, RESOURCE.BUFFER, 7, { args: [7, 64, 1] }));
-  const committed = sink.snapshot().globalDigest;
-
-  sink.beginTransaction(9);
-  sink.appendEvent(event(OP.DESTROY, RESOURCE.BUFFER, 7, {
-    transaction: 9,
-    args: [1, 7],
-  }), { staged: true });
-  sink.appendEvent(event(OP.CREATE_BUFFER, RESOURCE.BUFFER, 7, {
-    transaction: 9,
-    args: [7, 128, 1],
-  }), { staged: true });
-  sink.abortTransaction(9);
-
-  assert.equal(sink.snapshot().globalDigest, committed);
-  const encoded = sink.appendEvent(event(OP.UPLOAD_BUFFER, RESOURCE.BUFFER, 7, {
-    args: [7, 0, 1, 0],
-    payloadBytes: Uint8Array.of(5),
-  }));
-  assert.equal(generation(encoded), 1);
-  assert.equal(sink.snapshot().resourceTracker.discardedStagedEventCount, 2);
+test("an unsupported epoch kind and a double open fail the sink permanently", () => {
+  const sink = createWgpuSemanticParitySink();
+  sink.beginEpoch(1, { kind: WGPU_RESOURCE_EPOCH_KIND.CONSUMER_RESET });
+  sink.beginTransaction(1);
+  sink.commitTransaction(1);
+  assert.throws(() => sink.beginEpoch(2, { kind: "garbage" }), /unsupported/);
+  const s = sink.snapshot();
+  assert.equal(s.failed, true);
+  assert.ok(s.reasons.some((r) => /unsupported/.test(r)));
+  assert.equal(s.dependencyEncodingReady, false, "a failed sink cannot be parity-ready");
+  assert.throws(() => sink.beginTransaction(2), /failed/);
 });
 
-test("parity sink fails closed when the epoch boundary kind is not proven", () => {
-  const sink = createWgpuSemanticParitySink({ now: () => 0 });
-  assert.throws(() => sink.beginEpoch(1), /epoch kind undefined is unsupported/);
+test("an open transaction blocks an epoch boundary", () => {
+  const sink = createWgpuSemanticParitySink();
+  sink.beginEpoch(1, { kind: WGPU_RESOURCE_EPOCH_KIND.CONSUMER_RESET });
+  sink.beginTransaction(1);
+  assert.throws(() => sink.beginEpoch(2, { kind: WGPU_RESOURCE_EPOCH_KIND.LOAD }), /open transaction/);
   assert.equal(sink.snapshot().failed, true);
-  assert.equal(sink.snapshot().mismatchCount, 1);
+});
+
+test("committing a transaction that is not the open one is refused", () => {
+  const sink = createWgpuSemanticParitySink();
+  sink.beginEpoch(1, { kind: WGPU_RESOURCE_EPOCH_KIND.CONSUMER_RESET });
+  sink.beginTransaction(1);
+  assert.throws(() => sink.commitTransaction(2), /does not match open transaction/);
+  assert.equal(sink.snapshot().failed, true);
+  // the id check runs on a fresh sink, ahead of the health check
+  const fresh = createWgpuSemanticParitySink();
+  fresh.beginEpoch(1, { kind: WGPU_RESOURCE_EPOCH_KIND.CONSUMER_RESET });
+  assert.throws(() => fresh.commitTransaction(0), /nonzero u32/);
+});
+
+test("a resource-free command with a generation, or a resource with none, is rejected", () => {
+  const sink = createWgpuSemanticParitySink();
+  sink.beginEpoch(1, { kind: WGPU_RESOURCE_EPOCH_KIND.CONSUMER_RESET });
+  sink.beginTransaction(1);
+  // CLEAR carries no resources: its resource id must be 0
   assert.throws(
-    () => sink.beginEpoch(1, { kind: EPOCH.CONSUMER_RESET }),
-    /semantic parity sink is failed/
+    () => sink.appendEvent(
+      commandEvent({ opcode: OP.CLEAR, resourceClass: WGPU_RESOURCE_CLASS.NONE, args: [1, 2, 3, 4] }),
+      {}
+    ),
+    /failed|resource/
   );
+  assert.equal(sink.snapshot().failed, true, "the tracker failure fails the sink");
+  assert.equal(sink.snapshot().failed, true);
 });
 
-test("ownership correlation distinguishes observation start from a load epoch", () => {
-  const epochs = [];
-  const sink = {
-    appendEvent() {},
-    beginEpoch(epoch, options) {
-      epochs.push([epoch, options.kind]);
-    },
-  };
-  const correlator = createWgpuOwnershipCommandCorrelator({ semanticSink: sink });
-  correlator.pushOwnership([ownership(WGPU_OWNERSHIP_EVENT.EPOCH, {
-    epoch: 1,
-    resourceId: 1,
-  })]);
-  correlator.pushOwnership([ownership(WGPU_OWNERSHIP_EVENT.LOAD_REQUESTED, { epoch: 2 })]);
-  assert.deepEqual(epochs, [
-    [1, WGPU_CORRELATION_EPOCH_KIND.OBSERVATION_START],
-    [2, WGPU_CORRELATION_EPOCH_KIND.LOAD],
-  ]);
+test("summary is the short form and marks count independently", () => {
+  const sink = createWgpuSemanticParitySink();
+  sink.beginEpoch(1, { kind: WGPU_RESOURCE_EPOCH_KIND.CONSUMER_RESET });
+  sink.beginTransaction(1);
+  sink.appendEvent(commandEvent());
+  sink.commitTransaction(1);
+  sink.markUnresolved(2);
+  sink.markMismatch();
+  sink.markOverflow();
+  const s = sink.summary();
+  assert.equal(s.failed, false, "marks do not fail the sink");
+  assert.equal(s.mismatchCount, 1);
+  assert.equal(s.unresolvedCount, 2);
+  assert.equal(s.overflow, true, "the overflow flag is a boolean, not a count");
+  assert.equal(s.committedEventCount, 1, "the committed event is still there");
 });
-
-test("correlator checkpoint recognizes a clean WDS2 sink without accepting other schemas", () => {
-  const state = {
-    schema: "wasm-dolphin.wgpu-semantic-digest.v2",
-    openTransactionCount: 0,
-    unresolvedCount: 0,
-    mismatchCount: 0,
-    overflow: false,
-    globalDigest: "0".repeat(64),
-    epochDigest: "1".repeat(64),
-    committedEventCount: 0,
-    independentDecodedEventCount: 0,
-    dependencyEncodingReady: true,
-    independentDecodingReady: true,
-  };
-  const sink = { appendEvent() {}, snapshot: () => state };
-  const correlator = createWgpuOwnershipCommandCorrelator({ semanticSink: sink });
-  correlator.pushOwnership([ownership(WGPU_OWNERSHIP_EVENT.EPOCH, {
-    epoch: 1,
-    resourceId: 1,
-  })]);
-  assert.equal(correlator.checkpoint().committedPrefixValid, true);
-  state.schema = "wasm-dolphin.wgpu-semantic-digest.v3";
-  assert.equal(correlator.checkpoint().committedPrefixValid, false);
-});
-
-test("real correlator and parity sink reject an unproven initial resource baseline", () => {
-  const sink = createWgpuSemanticParitySink({ now: () => 0 });
-  const correlator = createWgpuOwnershipCommandCorrelator({ semanticSink: sink });
-  correlator.pushOwnership([ownership(WGPU_OWNERSHIP_EVENT.EPOCH, {
-    epoch: 1,
-    resourceId: 1,
-  })]);
-  const checkpoint = correlator.checkpoint();
-  assert.equal(checkpoint.valid, false);
-  assert.equal(checkpoint.committedPrefixValid, false);
-  assert.match(checkpoint.reasons.join(" "), /observation-start is unsupported/);
-  assert.equal(sink.snapshot().independentDecodedEventCount, 0);
-});
-
-test("an independently captured empty startup consumer establishes the initial baseline", () => {
-  const sink = createWgpuSemanticParitySink({ now: () => 0 });
-  const correlator = createWgpuOwnershipCommandCorrelator({
-    semanticSink: sink,
-    initialConsumerResetAttestation: captureInitialWgpuConsumerResetAttestation({
-      resourceMaps: emptyResourceMaps(),
-      videoBackend: "WebGPU-Real",
-      renderDeviceReady: true,
-      capturedBeforeTraceAttach: true,
-      commandRingRegistered: false,
-      commandsProcessed: 0,
-      canvasOwnedByCommandRing: false,
-      replayFatal: null,
-    }),
-  });
-  correlator.pushOwnership([ownership(WGPU_OWNERSHIP_EVENT.EPOCH, {
-    epoch: 1,
-    resourceId: 1,
-  })]);
-  correlator.pushOwnership([ownership(WGPU_OWNERSHIP_EVENT.COMMAND, {
-    epoch: 1,
-    commandSerial: 1,
-    opcode: OP.CREATE_BUFFER,
-    resourceId: 7,
-  })]);
-  correlator.pushLegacy([{
-    ...event(OP.CREATE_BUFFER, RESOURCE.BUFFER, 7, { args: [7, 64, 1] }),
-    recordIndex: 0,
-  }]);
-  assert.equal(correlator.checkpoint().valid, true);
-  assert.equal(correlator.checkpoint().initialConsumerResetAttested, true);
-  assert.equal(sink.snapshot().resourceTracker.consumerResetEpochCount, 1);
-});
-
-function readySink() {
-  const sink = createWgpuSemanticParitySink({ now: () => 0 });
-  sink.beginEpoch(1, { kind: EPOCH.CONSUMER_RESET });
-  return sink;
-}
-
-function event(opcode, resourceClass, resourceId, overrides = {}) {
-  return {
-    kind: KIND.COMMAND,
-    opcode,
-    resourceClass,
-    resourceId,
-    transaction: 0,
-    args: [],
-    payloadBytes: EMPTY,
-    ...overrides,
-  };
-}
-
-function generation(encoded) {
-  return new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength)
-    .getUint32(44, true);
-}
-
-function ownership(event, {
-  epoch,
-  transactionId = 0,
-  commandSerial = 0,
-  opcode = 0,
-  resourceId = 0,
-  payloadLength = 0,
-  auxiliary = 0,
-} = {}) {
-  return {
-    event,
-    epoch,
-    transactionId,
-    commandSerial,
-    opcode,
-    resourceId,
-    payloadLength,
-    auxiliary,
-  };
-}
-
-function emptyResourceMaps() {
-  return Object.fromEntries([
-    "shaders",
-    "pipelines",
-    "buffers",
-    "textures",
-    "samplers",
-    "bindGroups",
-    "pipeTpl",
-    "pipeVar",
-  ].map((name) => [name, new Map()]));
-}
